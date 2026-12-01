@@ -82,7 +82,10 @@ public class ResultPlayerLineup : MonoBehaviour
             ApplyColor(model, GetSlotColor(entry.SlotIndex, slots));
             PlayAnimation(model, spot.AnimationState);
 
-            spot.Show(entry, model, cam);
+            // 「〇位」の文字の色は、台の順番ではなく実際の順位で決める
+            // (同着で「1位,1位,3位,4位」のとき、2番目の台の「1位」も1位の台と同じ色にする)
+            ResultRankSpot rankSpot = GetSpot(entry.Rank);
+            spot.Show(entry, model, cam, rankSpot != null ? rankSpot.OriginalLabelStyle : (ResultRankSpot.LabelStyle?)null);
             if (faceCamera && cam != null) FaceCamera(model.transform, cam.transform.position);
             Debug.Log($"[ResultLineup] {spot.Order}番目の台: {entry.SlotIndex + 1}P ({entry.Rank}位)");
         }
