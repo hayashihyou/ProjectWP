@@ -116,6 +116,23 @@ public class TextFlashAnim : MonoBehaviour
         Apply(0f);
     }
 
+    /// <summary>
+    /// 光っていないときの色(基準の色)を、今の文字の色で覚え直します。
+    /// 外から文字の色を変えたあとに呼びます(例: リザルトで同着の順位に合わせて色を変えたとき)。
+    /// 光っている途中なら止めます。
+    /// </summary>
+    public void RefreshBaseColor()
+    {
+        if (target == null) return;
+        if (running != null) StopCoroutine(running);
+        running = null;
+
+        baseColor = target.color;
+        tmp = target as TMP_Text;
+        hasGradient = tmp != null && tmp.enableVertexGradient;
+        if (hasGradient) baseGradient = tmp.colorGradient;
+    }
+
     private IEnumerator Sequence()
     {
         if (glowDelay > 0f) yield return Wait(glowDelay);
