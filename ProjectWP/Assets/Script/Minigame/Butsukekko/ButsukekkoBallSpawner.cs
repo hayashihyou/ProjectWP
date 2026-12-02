@@ -9,7 +9,9 @@ using Random = UnityEngine.Random;
 /// MG_Butsukekko の Minigame オブジェクト(ButsukekkoMinigame と同じ所)に付ける。
 ///
 /// 「何秒たったら、どこに、何個(そのうち金の玉は何個)」を waves に並べておく。
-///   例: 0秒 → 4個 / 15秒 → 4個 / 25秒 → 4個(うち金1個)
+///   例: 0秒 → 4個 / 15秒 → 4個 / 25秒 → 4個(全部金。風に乗って飛んでくる)
+/// 「風に乗って飛んでくる」にした wave は、ボールを画面の左の外(X = windStartX)に出して、
+/// 風に乗せて出す場所まで運ぶ。そのとき ButsukekkoMinigame が全員の画面に「風」の出来事を送る。
 /// 0秒のボールは、カウントダウンより前(ゲームの準備のとき)に出しておく。
 /// ボールはサーバーで作って、全員に同期する(NetworkObject.Spawn)。呼ぶのは ButsukekkoMinigame。
 /// </summary>
@@ -27,6 +29,9 @@ public class ButsukekkoBallSpawner : MonoBehaviour
 
         [Tooltip("このうち何個を金の玉にするか(どれが金になるかはランダム)")]
         public int goldCount;
+
+        [Tooltip("オン = その場にポンと出すのではなく、コートの外から風に乗って飛んでくる(風の演出も出る)")]
+        public bool blowInByWind;
     }
 
     [Tooltip("Prefabs/Butsukekko/ButsukekkoBall")]
@@ -34,6 +39,22 @@ public class ButsukekkoBallSpawner : MonoBehaviour
 
     [Tooltip("時間の早い順に並べる")]
     [SerializeField] private BallWave[] waves = new BallWave[0];
+
+    [Header("風に乗って飛んでくるボール")]
+    [Tooltip("飛び始める場所の X(ワールド)。全部のボールがここから飛んでくる。画面の左の外にする")]
+    [SerializeField] private float windStartX = -16f;
+
+    [Tooltip("飛び始める高さ(m)")]
+    [SerializeField] private float windStartHeight = 2.5f;
+
+    [Tooltip("飛ぶ速さ(横方向 m/秒)。遠くに落ちるボールほど、着くのが遅くなる")]
+    [SerializeField] private float windSpeed = 12f;
+
+    [Tooltip("途中でどれだけ浮くか(m)")]
+    [SerializeField] private float windArcHeight = 1.5f;
+
+    /// <summary>wave のボールを出した(サーバーのみ)。ButsukekkoMinigame が「風」の出来事を送るのに使う</summary>
+    public event Action<BallWave> OnServerWaveSpawned;
 
     // 出したボール(ラウンドをやり直すときに消す)
     private readonly List<ButsukekkoBall> spawnedBalls = new List<ButsukekkoBall>();
@@ -82,14 +103,27 @@ public class ButsukekkoBallSpawner : MonoBehaviour
             Transform point = wave.points[i];
             if (point == null) { continue; }
 
-            ButsukekkoBall ball = Instantiate(ballPrefab, point.position, point.rotation);
+            // 風に乗るボールは、画面の左の外から飛ばし始める(出す場所と同じ奥行き)
+            Vector3 spawnPosition = wave.blowInByWind
+                ? new Vector3(windStartX, windStartHeight, point.position.z)
+                : point.position;
+
+            ButsukekkoBall ball = Instantiate(ballPrefab, spawnPosition, point.rotation);
             ball.GetComponent<NetworkObject>().Spawn(true); // シーンが変わったら一緒に消える
             if (goldIndexes.Contains(i)) { ball.ServerSetGold(true); }
+
+            if (wave.blowInByWind)
+            {
+                // 横の距離 ÷ 速さ = 着くまでの秒数(どのボールも同じ速さで流れてくる)
+                float seconds = Mathf.Abs(point.position.x - spawnPosition.x) / Mathf.Max(0.1f, windSpeed);
+                ball.ServerBlowIn(spawnPosition, point.position, seconds, windArcHeight);
+            }
 
             spawnedBalls.Add(ball);
         }
 
-        Debug.Log($"[Butsukekko] ボールを {wave.points.Length} 個出した(金 {goldIndexes.Count} 個)");
+        Debug.Log($"[Butsukekko] ボールを {wave.points.Length} 個出した(金 {goldIndexes.Count} 個{(wave.blowInByWind ? "・風に乗って" : "")})");
+        OnServerWaveSpawned?.Invoke(wave);
     }
 
     private void ServerDespawnAll()
