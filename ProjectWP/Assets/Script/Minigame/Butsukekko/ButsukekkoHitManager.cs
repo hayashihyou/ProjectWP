@@ -58,6 +58,16 @@ public class ButsukekkoHitManager : NetworkBehaviour
     [Tooltip("エフェクトを消すまでの秒数")]
     [SerializeField] private float effectLifetime = 1f;
 
+    [Header("金の玉のヒット(普通のエフェクトに重ねて出す)")]
+    [Tooltip("Prefabs/Effects/GoldBallHitBurst")]
+    [SerializeField] private GameObject goldHitEffectPrefab;
+
+    [Tooltip("金のエフェクトを消すまでの秒数")]
+    [SerializeField] private float goldEffectLifetime = 1.5f;
+
+    [Tooltip("金の玉で当てられたときの画面揺れの強さ(普通の何倍か)")]
+    [SerializeField] private float goldShakeMultiplier = 1.6f;
+
     [Header("画面揺れ(自分が当てられたときだけ)")]
     [SerializeField] private float shakeSeconds = 0.18f;
     [SerializeField] private float shakeStrength = 0.15f;
@@ -83,6 +93,7 @@ public class ButsukekkoHitManager : NetworkBehaviour
 
     // 画面揺れ
     private float shakeTimer;
+    private float shakePower = 1f; // 揺れの強さの倍率(金の玉で当てられたら大きくなる)
     private Vector3 lastShakeOffset;
 
 
@@ -148,7 +159,8 @@ public class ButsukekkoHitManager : NetworkBehaviour
     /// <param name="hitSlot">当てられた人の枠番号</param>
     /// <param name="hitPoint">当たった位置(ボールの位置)</param>
     /// <param name="ballDirection">ボールが飛んできた向き</param>
-    public void OnServerHit(int throwerSlot, int hitSlot, Vector3 hitPoint, Vector3 ballDirection)
+    /// <param name="isGold">金の玉が当たったか(点数が多くなる)</param>
+    public void OnServerHit(int throwerSlot, int hitSlot, Vector3 hitPoint, Vector3 ballDirection, bool isGold)
     {
         if (!IsServer) { return; }
         if (!targets.TryGetValue(hitSlot, out HitTarget target)) { return; }
@@ -159,33 +171,46 @@ public class ButsukekkoHitManager : NetworkBehaviour
         // 2. 当てた人の点数を足す
         // 3. 「ヒット」の出来事を全員へ送る
         //    (どちらも ButsukekkoMinigame.ServerReportHit の中でやっている)
-        if (minigame != null) { minigame.ServerReportHit(throwerSlot, hitSlot); }
+        if (minigame != null) { minigame.ServerReportHit(throwerSlot, hitSlot, isGold); }
 
         // 4. 演出の命令を全員へ送る(5〜7 は PlayHitRpc の中)
-        PlayHitRpc(throwerSlot, hitSlot, hitPoint, ballDirection);
+        PlayHitRpc(throwerSlot, hitSlot, hitPoint, ballDirection, isGold);
     }
 
 
     // ==================== 当たったときの演出(全員) ====================
 
     [Rpc(SendTo.Everyone)]
-    private void PlayHitRpc(int throwerSlot, int hitSlot, Vector3 hitPoint, Vector3 ballDirection)
+    private void PlayHitRpc(int throwerSlot, int hitSlot, Vector3 hitPoint, Vector3 ballDirection, bool isGold)
     {
         RefreshTargets(true);
         targets.TryGetValue(hitSlot, out HitTarget target);
 
-        // 5. ヒットエフェクト(当てた人の色・飛んできた向き)
+        // 5. ヒットエフェクト(当てた人の色・飛んできた向き)。金の玉なら金色の演出を重ねる
         float groundY = target != null && target.Player != null ? target.Feet.y : hitPoint.y;
         PlayHitEffect(hitPoint, groundY, ballDirection, GetPlayerColor(throwerSlot));
+        if (isGold) { PlayGoldHitEffect(hitPoint, groundY); }
 
         // 6. 当てられた人を点滅させる(無敵の時間だけ)
         if (target != null) { target.BlinkUntil = Time.time + invincibleSeconds; }
 
-        // 7. 当てられたのが自分なら、画面を揺らす
+        // 7. 当てられたのが自分なら、画面を揺らす(金の玉なら強めに)
         if (MinigameInfo.TryGetLocalPlayer(out MinigamePlayerState me) && me.SlotIndex == hitSlot)
         {
             shakeTimer = shakeSeconds;
+            shakePower = isGold ? goldShakeMultiplier : 1f;
         }
+    }
+
+    // 金の玉のヒット : 足元に金の輪、当たった高さからキラキラが飛び散る
+    private void PlayGoldHitEffect(Vector3 hitPoint, float groundY)
+    {
+        if (goldHitEffectPrefab == null) { return; }
+
+        GameObject effect = Instantiate(goldHitEffectPrefab, new Vector3(hitPoint.x, groundY, hitPoint.z), Quaternion.identity);
+        SetLocalHeight(effect.transform, "Sparks", hitPoint.y - groundY);
+        SetLocalHeight(effect.transform, "Flash", hitPoint.y - groundY);
+        Destroy(effect, goldEffectLifetime);
     }
 
     // 床の輪は足元の高さに、光と破片は当たった高さに出す。
@@ -280,7 +305,7 @@ public class ButsukekkoHitManager : NetworkBehaviour
         if (shakeTimer <= 0f) { return; }
 
         shakeTimer -= Time.deltaTime;
-        float strength = shakeStrength * Mathf.Clamp01(shakeTimer / shakeSeconds);
+        float strength = shakeStrength * shakePower * Mathf.Clamp01(shakeTimer / shakeSeconds);
         lastShakeOffset = cam.transform.right * Random.Range(-1f, 1f) * strength
                         + cam.transform.up * Random.Range(-1f, 1f) * strength;
         cam.transform.position += lastShakeOffset;

@@ -15,6 +15,7 @@ using UnityEngine;
 /// 見た目は「お手本」の文字(template)を複製して作る。フォントや大きさを変えたいときは、お手本を直せばよい。
 /// 文字の色は、その人の色(ButsukekkoHitManager のエフェクトと同じ色)にする。
 /// 2人が続けて当てても、それぞれ別の文字を出すので、途中で消えたりしない。
+/// 増えた分が bigAmount 以上(金の玉など)のときは、金色で大きく、強めにポンと出す。
 /// </summary>
 public class ButsukekkoScorePopup : MonoBehaviour
 {
@@ -34,6 +35,22 @@ public class ButsukekkoScorePopup : MonoBehaviour
 
     [Tooltip("元の大きさに縮むまでの秒数")]
     [SerializeField] private float popSeconds = 0.1f;
+
+    [Header("大きい点数(金の玉など)")]
+    [Tooltip("増えた分がこれ以上なら、金色で大きく出す")]
+    [SerializeField] private int bigAmount = 2;
+
+    [Tooltip("大きい点数のときの文字の色")]
+    [SerializeField] private Color bigColor = new Color(1f, 0.82f, 0.2f);
+
+    [Tooltip("大きい点数のときの文字の大きさ(倍)")]
+    [SerializeField] private float bigScale = 1.3f;
+
+    [Tooltip("大きい点数のとき、出た瞬間の大きさ(倍)。普通より強めにポンと出す")]
+    [SerializeField] private float bigPopScale = 2f;
+
+    [Tooltip("大きい点数のとき、くっきり見せる時間に足す秒数")]
+    [SerializeField] private float bigExtraHoldSeconds = 0.15f;
 
     [Header("2. 止まる")]
     [Tooltip("出てから、消え始めるまでの秒数(この間はくっきり見える)")]
@@ -86,19 +103,26 @@ public class ButsukekkoScorePopup : MonoBehaviour
         TMP_Text text = Instantiate(template, template.transform.parent);
         text.gameObject.SetActive(true);
         text.text = "+" + amount;
-        Color color = hitManager != null ? hitManager.GetPlayerColor(slot) : Color.white;
+
+        // 大きい点数なら金色・大きめ・強めのポン、それ以外はその人の色
+        bool big = amount >= bigAmount;
+        Color color = big ? bigColor
+            : (hitManager != null ? hitManager.GetPlayerColor(slot) : Color.white);
+        float baseScale = big ? bigScale : 1f;
+        float startScale = big ? bigPopScale : popScale;
+        float hold = big ? holdSeconds + bigExtraHoldSeconds : holdSeconds;
 
         RectTransform rect = text.rectTransform;
-        float total = holdSeconds + fadeSeconds;
+        float total = hold + fadeSeconds;
         float time = 0f;
         while (time < total && player != null)
         {
-            // 1. ポン : 最初の popSeconds で popScale 倍 → 1倍
+            // 1. ポン : 最初の popSeconds で startScale 倍 → baseScale 倍
             float popT = popSeconds > 0f ? Mathf.Clamp01(time / popSeconds) : 1f;
-            rect.localScale = Vector3.one * Mathf.Lerp(popScale, 1f, 1f - (1f - popT) * (1f - popT));
+            rect.localScale = Vector3.one * baseScale * Mathf.Lerp(startScale, 1f, 1f - (1f - popT) * (1f - popT));
 
             // 2. 止まる → 3. 消える : 止まっている間は 0、消え始めてから 0〜1 に進む
-            float fadeT = fadeSeconds > 0f ? Mathf.Clamp01((time - holdSeconds) / fadeSeconds) : 1f;
+            float fadeT = fadeSeconds > 0f ? Mathf.Clamp01((time - hold) / fadeSeconds) : 1f;
 
             // 頭の位置を画面上の位置に直して、そこから上にずらす(キャラが動いてもついていく)
             Vector2 headOnCanvas;
