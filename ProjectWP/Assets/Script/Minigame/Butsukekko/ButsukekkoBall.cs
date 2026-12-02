@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System.Collections;
+using System.Collections.Generic;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
@@ -47,9 +48,39 @@ public class ButsukekkoBall : NetworkBehaviour
     [Tooltip("この高さより下に落ちたら、最初の位置に戻す")]
     [SerializeField] private float fallResetY = -5f;
 
+    [Header("金の玉")]
+    [Tooltip("金の玉のとき、見た目を金色にする部分(Visual > Body)")]
+    [SerializeField] private Renderer goldRenderer;
+
+    [Tooltip("金の玉の見た目(M_ButsukekkoBall_Gold)")]
+    [SerializeField] private Material goldMaterial;
+
+    [Tooltip("金の玉のときだけ出すキラキラ(子の GoldSparkle)")]
+    [SerializeField] private GameObject goldSparkle;
+
+    [Header("出てくる演出(プレイ中に出たボールだけ)")]
+    [Tooltip("出てきた瞬間の煙(Prefabs/Effects/BallSpawnPuff)")]
+    [SerializeField] private GameObject appearEffectPrefab;
+
+    [Tooltip("見た目の部分(Visual)。0 から少し大きくなって元の大きさに戻る")]
+    [SerializeField] private Transform visual;
+
+    [Tooltip("大きくなるまでの秒数")]
+    [SerializeField] private float appearSeconds = 0.3f;
+
+    [Tooltip("一番大きくなったときの大きさ(倍)")]
+    [SerializeField] private float appearOvershoot = 1.3f;
+
+    [Tooltip("煙を消すまでの秒数")]
+    [SerializeField] private float appearEffectLifetime = 1.5f;
+
     // 全員に同期する状態(書けるのはサーバーだけ)
     private readonly NetworkVariable<BallState> state = new NetworkVariable<BallState>(BallState.Idle);
     private readonly NetworkVariable<int> holderSlot = new NetworkVariable<int>(-1);
+    private readonly NetworkVariable<bool> isGold = new NetworkVariable<bool>(false);
+
+    // 金の玉でないときの見た目(元に戻すために覚えておく)
+    private Material normalMaterial;
 
     // 今シーンにあるボール(どの端末でも「この人が持っているか」を調べられるようにする)
     private static readonly List<ButsukekkoBall> allBalls = new List<ButsukekkoBall>();
@@ -80,6 +111,12 @@ public class ButsukekkoBall : NetworkBehaviour
     /// <summary>持っている人の枠番号。誰も持っていなければ -1</summary>
     public int HolderSlot => holderSlot.Value;
 
+    /// <summary>金の玉か(当てると点数が多い)</summary>
+    public bool IsGold => isGold.Value;
+
+    /// <summary>今シーンにあるボール全部(どの端末でも使える)</summary>
+    public static IReadOnlyList<ButsukekkoBall> All => allBalls;
+
     /// <summary>この枠の人が、どれかのボールを持っているか(どの端末でも使える)</summary>
     public static bool IsHeldBy(int slot)
     {
@@ -97,11 +134,19 @@ public class ButsukekkoBall : NetworkBehaviour
         networkTransform = GetComponent<NetworkTransform>();
         startPosition = transform.position;
         startRotation = transform.rotation;
+        if (goldRenderer != null) { normalMaterial = goldRenderer.sharedMaterial; }
     }
 
     public override void OnNetworkSpawn()
     {
         allBalls.Add(this);
+
+        // 金の玉かどうかが変わったら、見た目を変える(全員の端末で)
+        isGold.OnValueChanged += HandleGoldChanged;
+        ApplyGoldLook(isGold.Value);
+
+        // プレイ中に出てきたボールは、煙と一緒にポンと出す(最初から置いてあるボールは出さない)
+        if (MinigameInfo.Phase == MinigamePhase.Playing) { PlayAppear(); }
 
         if (!IsServer)
         {
@@ -117,6 +162,48 @@ public class ButsukekkoBall : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         allBalls.Remove(this);
+        isGold.OnValueChanged -= HandleGoldChanged;
+    }
+
+    private void HandleGoldChanged(bool previous, bool current)
+    {
+        ApplyGoldLook(current);
+    }
+
+    private void ApplyGoldLook(bool gold)
+    {
+        if (goldRenderer != null)
+        {
+            goldRenderer.sharedMaterial = gold && goldMaterial != null ? goldMaterial : normalMaterial;
+        }
+        if (goldSparkle != null) { goldSparkle.SetActive(gold); }
+    }
+
+    // 煙を出して、見た目を 0 → 少し大きく → 元の大きさ にする(全員の端末で)
+    private void PlayAppear()
+    {
+        if (appearEffectPrefab != null)
+        {
+            GameObject effect = Instantiate(appearEffectPrefab, transform.position, Quaternion.identity);
+            Destroy(effect, appearEffectLifetime);
+        }
+        if (visual != null) { StartCoroutine(AppearRoutine()); }
+    }
+
+    private IEnumerator AppearRoutine()
+    {
+        Vector3 baseScale = visual.localScale;
+        float half = appearSeconds * 0.6f; // 前半で大きくなり、後半で元に戻る
+
+        for (float t = 0f; t < appearSeconds; t += Time.deltaTime)
+        {
+            float scale = t < half
+                ? Mathf.Lerp(0f, appearOvershoot, t / half)
+                : Mathf.Lerp(appearOvershoot, 1f, (t - half) / (appearSeconds - half));
+            visual.localScale = baseScale * scale;
+            yield return null;
+        }
+        visual.localScale = baseScale;
     }
 
     private void Update()
@@ -198,6 +285,13 @@ public class ButsukekkoBall : NetworkBehaviour
         isReleasing = true;
         releaseTimer = releaseDelay;
         return true;
+    }
+
+    /// <summary>金の玉にする / 普通の玉に戻す(サーバーのみ)。見た目は全員の端末で変わる</summary>
+    public void ServerSetGold(bool gold)
+    {
+        if (!IsServer) { return; }
+        isGold.Value = gold;
     }
 
     /// <summary>最初の位置に戻して、誰でも拾える状態にする(サーバーのみ)</summary>
@@ -337,7 +431,7 @@ public class ButsukekkoBall : NetworkBehaviour
         rb.linearVelocity = away * hitBounceSpeed + Vector3.up * hitBounceSpeed;
 
         // 無敵・点数・エフェクト・音・点滅は、当たり判定の係がまとめてやる
-        hitManager.OnServerHit(thrower, hitSlot, hitPoint, ballDirection);
+        hitManager.OnServerHit(thrower, hitSlot, hitPoint, ballDirection, isGold.Value);
     }
 
 
