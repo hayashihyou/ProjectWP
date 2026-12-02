@@ -74,6 +74,13 @@ public class ButsukekkoBall : NetworkBehaviour
     [Tooltip("煙を消すまでの秒数")]
     [SerializeField] private float appearEffectLifetime = 1.5f;
 
+    [Header("風に乗って飛んでくる(ButsukekkoBallSpawner の blowInByWind)")]
+    [Tooltip("落ちる場所に着いたとき、風の向きに残す速さ(m/秒)。少し転がってから止まる")]
+    [SerializeField] private float windLandingSpeed = 1.5f;
+
+    [Tooltip("飛んでいる間に回る速さ(1秒あたりの角度)")]
+    [SerializeField] private float windSpinSpeed = 720f;
+
     // 全員に同期する状態(書けるのはサーバーだけ)
     private readonly NetworkVariable<BallState> state = new NetworkVariable<BallState>(BallState.Idle);
     private readonly NetworkVariable<int> holderSlot = new NetworkVariable<int>(-1);
@@ -105,6 +112,14 @@ public class ButsukekkoBall : NetworkBehaviour
     private bool isReleasing;
     private float releaseTimer;
     private float cooldownTimer;
+
+    // 風に乗って飛んでくる途中(サーバーだけが使う)。物理は止めて、決めた道すじを動かす
+    private bool isBlownIn;
+    private float blowInTimer;
+    private float blowInSeconds;
+    private Vector3 blowInFrom;
+    private Vector3 blowInTo;
+    private float blowInArcHeight;
 
     public BallState State => state.Value;
 
@@ -231,6 +246,13 @@ public class ButsukekkoBall : NetworkBehaviour
     {
         if (!IsSpawned || !IsServer) { return; }
 
+        if (isBlownIn)
+        {
+            ServerUpdateBlowIn();
+            if (cooldownTimer > 0f) { cooldownTimer -= Time.fixedDeltaTime; }
+            return;
+        }
+
         if (transform.position.y < fallResetY)
         {
             ServerResetBall();
@@ -260,7 +282,9 @@ public class ButsukekkoBall : NetworkBehaviour
     // 床(上向きの面)に落ちたら、また拾えるようにする
     private void OnCollisionEnter(Collision collision)
     {
-        if (!IsServer || state.Value != BallState.Flying) { return; }
+        if (!IsServer) { return; }
+
+        if (state.Value != BallState.Flying) { return; }
 
         for (int i = 0; i < collision.contactCount; i++)
         {
@@ -294,12 +318,69 @@ public class ButsukekkoBall : NetworkBehaviour
         isGold.Value = gold;
     }
 
+    /// <summary>
+    /// 風に乗って from から to まで運ぶ(サーバーのみ)。ButsukekkoBallSpawner が、出した直後に呼ぶ。
+    /// 物理の重力ではなく、決めた道すじ(ふわっと浮く山なり)を seconds 秒で動かす。
+    /// そのため柵や壁にはぶつからず、画面の外からまっすぐ流れてくる。
+    /// 飛んでいる間は誰も拾えない。当たり判定もない(投げられたボールではないため)
+    /// </summary>
+    /// <param name="from">飛び始める場所(画面の外)</param>
+    /// <param name="to">落ちる場所。場外に落ちたときは、ここに戻す</param>
+    /// <param name="seconds">着くまでの秒数</param>
+    /// <param name="arcHeight">途中でどれだけ浮くか(m)</param>
+    public void ServerBlowIn(Vector3 from, Vector3 to, float seconds, float arcHeight)
+    {
+        if (!IsServer) { return; }
+
+        startPosition = to; // 最初の位置 = 落ちる場所(場外から出したので、そこへは戻さない)
+        cooldownTimer = seconds;
+
+        isBlownIn = true;
+        blowInTimer = 0f;
+        blowInSeconds = Mathf.Max(0.1f, seconds);
+        blowInFrom = from;
+        blowInTo = to;
+        blowInArcHeight = arcHeight;
+
+        rb.isKinematic = true; // 飛んでいる間は物理で動かさない
+        rb.position = from;
+    }
+
+    // 風に乗って飛んでいる途中の1歩(サーバーの FixedUpdate から呼ぶ)
+    private void ServerUpdateBlowIn()
+    {
+        blowInTimer += Time.fixedDeltaTime;
+        float k = Mathf.Clamp01(blowInTimer / blowInSeconds);
+
+        // まっすぐ近づきながら、真ん中あたりで一番高く浮く(4k(1-k) は 0 → 1 → 0 になる)
+        Vector3 position = Vector3.Lerp(blowInFrom, blowInTo, k) + Vector3.up * (blowInArcHeight * 4f * k * (1f - k));
+        rb.MovePosition(position);
+
+        // 進む向きに転がるように回す
+        Vector3 direction = blowInTo - blowInFrom;
+        direction.y = 0f;
+        if (direction.sqrMagnitude > 0.0001f)
+        {
+            Vector3 axis = Vector3.Cross(Vector3.up, direction.normalized);
+            rb.MoveRotation(Quaternion.AngleAxis(windSpinSpeed * Time.fixedDeltaTime, axis) * rb.rotation);
+        }
+
+        if (k < 1f) { return; }
+
+        // 着いた : 物理に戻して、風の向きに少しだけ転がす
+        isBlownIn = false;
+        rb.isKinematic = false;
+        rb.linearVelocity = direction.sqrMagnitude > 0.0001f ? direction.normalized * windLandingSpeed : Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+    }
+
     /// <summary>最初の位置に戻して、誰でも拾える状態にする(サーバーのみ)</summary>
     public void ServerResetBall()
     {
         if (!IsServer) { return; }
 
         isReleasing = false;
+        isBlownIn = false;
         throwerSlot = -1;
         cooldownTimer = 0f;
         holderSlot.Value = -1;

@@ -24,6 +24,7 @@ public class ButsukekkoMinigame : MinigameBase
     public const string ThrowEventName = "投げる";  // 出来事 : 誰かが投げ始めた(slot = 投げた人)
     public const string HitEventName = "ヒット";    // 出来事 : 誰かに当たった(値 = 当てた人の枠番号, slot = 当てられた人の枠番号)
     public const string GoldHitEventName = "金の玉ヒット"; // 出来事 : 金の玉が当たった(「ヒット」のあとに続けて届く。値・slot は「ヒット」と同じ)
+    public const string WindEventName = "風";             // 出来事 : 風が吹き込んだ(点数の表示が飛ばされ、ボールが風に乗って飛んでくる)
 
     private ButsukekkoBallSpawner spawner;
 
@@ -34,6 +35,20 @@ public class ButsukekkoMinigame : MinigameBase
     private void Awake()
     {
         spawner = GetComponent<ButsukekkoBallSpawner>();
+        spawner.OnServerWaveSpawned += HandleWaveSpawned;
+    }
+
+    public override void OnDestroy()
+    {
+        if (spawner != null) { spawner.OnServerWaveSpawned -= HandleWaveSpawned; }
+        base.OnDestroy();
+    }
+
+    // ボールが出た(サーバーのみ) : 風に乗って飛んでくるボールなら、全員の画面で風の演出を出す
+    // (点数の表示が飛ばされる・風の線と音。担当は ButsukekkoScoreUI と ButsukekkoWindEffect)
+    private void HandleWaveSpawned(ButsukekkoBallSpawner.BallWave wave)
+    {
+        if (wave.blowInByWind) { ServerSendEvent(WindEventName); }
     }
 
     // ゲーム全体で1回だけ : 最初のボールを出しておく(カウントダウン中から見えるように)
