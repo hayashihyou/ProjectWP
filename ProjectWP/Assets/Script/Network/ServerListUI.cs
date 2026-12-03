@@ -265,8 +265,8 @@ public class ServerListUI : MonoBehaviour
 
             if (serverRowLabels[i] != null)
             {
-                // 遊び始めている部屋は、人数の後ろに「プレイ中」と出す(押しても入れない)
-                string playing = lobby != null && NetworkBootstrap.IsLobbyPlaying(lobby) ? "   プレイ中" : "";
+                // 遊び始めている部屋は、人数の後ろに「ゲームプレイ中」と出す(押しても入れない)
+                string playing = lobby != null && NetworkBootstrap.IsLobbyPlaying(lobby) ? "   ゲームプレイ中" : "";
                 serverRowLabels[i].text = $"{ServerNames[i]}   {playerCount} / {maxPlayers}{playing}";
             }
         }
