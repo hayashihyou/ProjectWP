@@ -704,6 +704,15 @@ MonoBehaviour:
   targetCamera: {fileID: 0}
   alignToCamera: 1
   faceCamera: 1
+  rankAnimationStates:
+  - Result_1st
+  - Result_2nd
+  - Result_3rd
+  - Result_4th
+  firstPlaceEffect: {fileID: 3556073657862359475, guid: 6b903f5529652a34e967b224af3d5020, type: 3}
+  lastPlaceEffect: {fileID: 3150613855605727856, guid: f185e37be246281499306571a38a9300, type: 3}
+  lastPlaceEffectRank: 4
+  lastPlaceEffectOffset: {x: 0, y: 0.55, z: 0.2}
 --- !u!4 &375534472
 Transform:
   m_ObjectHideFlags: 0
