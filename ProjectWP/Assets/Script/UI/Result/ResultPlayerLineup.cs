@@ -39,6 +39,33 @@ public class ResultPlayerLineup : MonoBehaviour
     [Tooltip("オン = キャラクターをまっすぐ立たせて、カメラの位置のほうを向かせる(カメラ目線)。オフ = 台の向きのまま")]
     [SerializeField] private bool faceCamera = true;
 
+    [Header("順位ごとのアニメーション")]
+    [Tooltip("実際の順位(1位, 2位, 3位, 4位 の順)で再生する Animator のステート名。" +
+             "台の順番ではなく順位で選ぶので、同着(例: 1位が2人)のときは2人とも1位のアニメーションになる。" +
+             "空欄 or 足りないときは、台(ResultRankSpot)の Animation State を使う")]
+    [SerializeField]
+    private string[] rankAnimationStates =
+    {
+        "Result_1st",   // 1位: その場で1回ジャンプ＋両手バンザイ
+        "Result_2nd",   // 2位: その場で1回ジャンプ＋右腕を上げて「やったー」
+        "Result_3rd",   // 3位: ガッツポーズ
+        "Result_4th",   // 4位: がっくし
+    };
+
+
+    [Header("順位ごとのエフェクト")]
+    [Tooltip("1位のキャラクターに出すエフェクト(上から降る紙吹雪)。キャラクターの足元に置かれる。空なら出さない")]
+    [SerializeField] private GameObject firstPlaceEffect;
+
+    [Tooltip("最下位用のエフェクト(頭のまわりの紫のぐるぐる)。頭について動く。空なら出さない")]
+    [SerializeField] private GameObject lastPlaceEffect;
+
+    [Tooltip("何位のときに Last Place Effect を出すか")]
+    [SerializeField, Min(1)] private int lastPlaceEffectRank = 4;
+
+    [Tooltip("Last Place Effect を置く位置。頭のボーンからのずれ(y = 上, z = 前)。頭の中心あたりにする")]
+    [SerializeField] private Vector3 lastPlaceEffectOffset = new Vector3(0f, 0.55f, 0.2f);
+
 
     private readonly List<ResultRankSpot> spots = new List<ResultRankSpot>();
     private MaterialPropertyBlock propertyBlock;
@@ -80,14 +107,43 @@ public class ResultPlayerLineup : MonoBehaviour
             GameObject model = CreateDisplayModel(displayModelPrefab, spot.transform);
             SetLayerRecursively(model, LayerMask.NameToLayer(MinigameResultBackground.CharacterLayerName)); // 背景を暗くしても明るく描かれるように
             ApplyColor(model, GetSlotColor(entry.SlotIndex, slots));
-            PlayAnimation(model, spot.AnimationState);
+            PlayAnimation(model, GetAnimationState(entry.Rank, spot));
 
             // 「〇位」の文字の色は、台の順番ではなく実際の順位で決める
             // (同着で「1位,1位,3位,4位」のとき、2番目の台の「1位」も1位の台と同じ色にする)
             ResultRankSpot rankSpot = GetSpot(entry.Rank);
             spot.Show(entry, model, cam, rankSpot != null ? rankSpot.OriginalLabelStyle : (ResultRankSpot.LabelStyle?)null);
             if (faceCamera && cam != null) FaceCamera(model.transform, cam.transform.position);
+            SpawnRankEffects(model, entry.Rank);
             Debug.Log($"[ResultLineup] {spot.Order}番目の台: {entry.SlotIndex + 1}P ({entry.Rank}位)");
+        }
+    }
+
+    // 順位に合わせたエフェクトを出す(1位: 紙吹雪 / 最下位: 頭のまわりの紫のぐるぐる)。
+    // エフェクトはモデルの子にするので、モデルを消す(Clear)と一緒に消える
+    private void SpawnRankEffects(GameObject model, int rank)
+    {
+        int layer = LayerMask.NameToLayer(MinigameResultBackground.CharacterLayerName); // キャラクターと同じく、暗くした背景の上に明るく描く
+
+        if (rank == 1 && firstPlaceEffect != null)
+        {
+            GameObject fx = Instantiate(firstPlaceEffect, model.transform);
+            fx.transform.localPosition = Vector3.zero;
+            fx.transform.localRotation = Quaternion.identity;
+            SetLayerRecursively(fx, layer);
+        }
+
+        if (rank == lastPlaceEffectRank && lastPlaceEffect != null)
+        {
+            GameObject fx = Instantiate(lastPlaceEffect, model.transform);
+            Animator animator = model.GetComponentInChildren<Animator>();
+            Transform head = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Head) : null;
+            ResultEffectFollow follow = fx.AddComponent<ResultEffectFollow>();
+            follow.target = head != null ? head : model.transform;
+            follow.root = model.transform;
+            follow.offset = head != null ? lastPlaceEffectOffset : new Vector3(0f, 1.2f, 0.25f);
+            fx.transform.SetPositionAndRotation(follow.target.position + model.transform.rotation * follow.offset, model.transform.rotation);
+            SetLayerRecursively(fx, layer);
         }
     }
 
@@ -160,6 +216,17 @@ public class ResultPlayerLineup : MonoBehaviour
             propertyBlock.SetColor("_Color", color);
             r.SetPropertyBlock(propertyBlock);
         }
+    }
+
+    // 順位で再生するステート名を決める。設定が無ければ台の設定を使う
+    private string GetAnimationState(int rank, ResultRankSpot spot)
+    {
+        int index = rank - 1;
+        if (rankAnimationStates != null && index >= 0 && index < rankAnimationStates.Length && !string.IsNullOrEmpty(rankAnimationStates[index]))
+        {
+            return rankAnimationStates[index];
+        }
+        return spot.AnimationState;
     }
 
     private static void PlayAnimation(GameObject model, string stateName)

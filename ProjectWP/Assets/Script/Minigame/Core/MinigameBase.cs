@@ -51,6 +51,18 @@ public abstract class MinigameBase : NetworkBehaviour
     [Tooltip("ゲーム終了演出の秒数(最後のラウンドの後、順位の前)。例: 全員の結果を一斉に見せる。秒数で決まらない演出は OnServerGameEndAsync を override する")]
     [SerializeField] private float gameEndSeconds = 0f;
 
+    [Header("1位の喜びアニメーション(最後のフィニッシュの後、リザルトの前)")]
+    [Tooltip("オン = 最後のラウンドのフィニッシュ演出(Round End Seconds / OnServerRoundEndAsync)の後に、1位のキャラクターが喜ぶアニメーション(Victory)を再生し、終わるまでリザルトに進まない。同じ順位で1位が複数いれば全員が喜ぶ")]
+    [SerializeField] private bool playWinnerCelebration = true;
+
+    [Tooltip("喜びアニメーションを何回くり返すか(Victory.anim 1回 = 約1.8秒)")]
+    [ShowIf(nameof(playWinnerCelebration))]
+    [SerializeField, Min(1)] private int winnerCelebrationLoops = 1;
+
+    [Tooltip("喜び終わってから次(暗転・リザルト)へ進むまでの余韻の秒数。通信の遅れで参加者の画面が少し遅れて再生されるので、0.3秒くらいあると安心")]
+    [ShowIf(nameof(playWinnerCelebration))]
+    [SerializeField, Min(0f)] private float afterWinnerCelebrationSeconds = 0.5f;
+
     [Header("ラウンド")]
     [Tooltip("ラウンド数。1 = ラウンド制ではない")]
     [SerializeField] private int totalRounds = 1;
@@ -476,6 +488,12 @@ public abstract class MinigameBase : NetworkBehaviour
             await OnServerRoundEndAsync(round, ct);
             roundEndServerTime.Value = -1;
 
+            // 最後のラウンドなら、フィニッシュの後に1位のキャラクターを喜ばせて、終わるまで待つ
+            if (round == totalRounds)
+            {
+                await ServerRunWinnerCelebrationAsync(ct);
+            }
+
             if (round < totalRounds)
             {
                 // 最後のラウンドでなければ、次のラウンドの準備をする(暗くする → 位置を戻す → 明るくする)
@@ -514,6 +532,48 @@ public abstract class MinigameBase : NetworkBehaviour
             await ServerWaitResultBackgroundAsync(ct);
             await ServerFadeInAsync(ct);
         }
+    }
+
+    // ---------- 1位の喜びアニメーション ----------
+
+    // 1位のキャラクターに喜びアニメーションを再生させ、終わるまで待つ(サーバーで、最後のラウンドのフィニッシュ演出の後に呼ばれる)
+    private async UniTask ServerRunWinnerCelebrationAsync(CancellationToken ct)
+    {
+        if (!playWinnerCelebration) { return; }
+
+        // この時点の値で順位を出す(最後のラウンドの値はもう確定している)。同じ値の1位は全員喜ぶ
+        List<int> winners = new List<int>();
+        foreach (MinigameRankEntry entry in CalculateRanking())
+        {
+            if (entry.Rank == 1) { winners.Add(entry.SlotIndex); }
+        }
+        if (winners.Count == 0) { return; }
+
+        float seconds = PlayerVictory.GetClipSeconds() * winnerCelebrationLoops;
+        string winnerNames = string.Join(", ", winners.ConvertAll(slot => (slot + 1) + "P"));
+        Debug.Log($"[MinigameBase] 1位の喜びアニメーション: {winnerNames} ({seconds:0.0}秒)");
+
+        int[] slots = winners.ToArray();
+        WinnerCelebrationRpc(slots);
+        await ServerWaitSecondsAsync(seconds, ct);
+
+        // 喜び終わったら Idle に戻して、少し余韻をおいてから次へ
+        WinnerCelebrationEndRpc(slots);
+        await ServerWaitSecondsAsync(afterWinnerCelebrationSeconds, ct);
+    }
+
+    // 1位のキャラクターに喜びアニメーションを再生させる(全員の端末で実行。Animator は各端末ローカルなので全員で再生する)
+    [Rpc(SendTo.Everyone)]
+    private void WinnerCelebrationRpc(int[] slots)
+    {
+        foreach (int slot in slots) { PlayerVictory.Play(slot); }
+    }
+
+    // 喜びアニメーションを止めて Idle に戻す(全員の端末で実行)
+    [Rpc(SendTo.Everyone)]
+    private void WinnerCelebrationEndRpc(int[] slots)
+    {
+        foreach (int slot in slots) { PlayerVictory.Stop(slot); }
     }
 
     // リザルトの背景(MinigameResultBackground)のカメラ移動・ぼかしが終わるまで待つ(サーバーで呼ばれる)
