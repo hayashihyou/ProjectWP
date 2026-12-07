@@ -1,0 +1,403 @@
+using System;
+using TMPro;
+using UnityEngine;
+#if ENABLE_INPUT_SYSTEM && !ENABLE_LEGACY_INPUT_MANAGER
+using UnityEngine.InputSystem;
+#endif
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
+
+/// <summary>ポイントの取得元</summary>
+public enum PopupSourceMode
+{
+    Test,   // テスト用：Points の値で再生
+    Game    // ゲーム用：TMP の数字を読み取って再生（見た目・グラデーションもそのTMPからコピー）
+}
+
+/// <summary>
+/// 指定キーを押すと「+」→「1」の順に出現し、
+/// 0 の位置から「上に20 → 0 → 上に10 → 0 → 上に5 → 0」と跳ねてフェードして消えるアニメーション。
+/// テキストは1つの TMP（"+1" のまま）で、グラデーションなどは文字列全体にかかる。
+/// アニメーションは TMP のメッシュ（頂点）を文字ごとに動かして行う。
+/// 空の GameObject（Canvas 配下の RectTransform）にアタッチして使う。
+/// 高さの単位は px（Canvas上）。
+/// </summary>
+[RequireComponent(typeof(RectTransform))]
+public class PointBounceAnimation : MonoBehaviour
+{
+    [Header("モード / ポイントの取得元")]
+    [Tooltip("Test = Points の値で再生\nGame = TMP に書かれている数字を読み取って再生")]
+    public PopupSourceMode mode = PopupSourceMode.Test;
+    [Tooltip("【テスト用】獲得ポイント（マイナスなら - が付く）")]
+    public int points = 1;
+    [Tooltip("【ゲーム用】数字が書かれている TMP。数字の読み取りと、フォント・マテリアル・色・グラデーションのコピー元になる（\"1\" や \"+10\" や \"-5\" など）")]
+    public TMP_Text pointsSourceText;
+
+    [Header("見た目（テスト用）")]
+    public TMP_FontAsset font;
+    public float fontSize = 120f;
+    public Color textColor = Color.white;
+    public Color outlineColor = new Color(0.15f, 0.3f, 0.8f, 1f);
+    [Range(0f, 1f)] public float outlineWidth = 0.25f;
+    [Tooltip("文字の間隔（TMP の Character Spacing と同じ単位）")]
+    public float letterSpacing = 0f;
+
+    [Header("再生キー")]
+    [Tooltip("このキーを押すとアニメーション再生（プルダウンで選択）")]
+    public KeyCode playKey = KeyCode.Space;
+
+    [Header("表示タイミング（秒）")]
+    [Tooltip("「+」が出てから最初の数字が出るまでの待ち時間")]
+    public float plusToFirstDigitDelay = 0.15f;
+    [Tooltip("数字どうしが出てくる間隔")]
+    public float digitInterval = 0.12f;
+
+    [Header("バウンド")]
+    [Tooltip("跳ねる高さ（px）。0 の位置から上に上がって 0 に戻る動きを、上から順に繰り返す。要素数を増減すれば回数も変えられる")]
+    public float[] bounceHeights = { 20f, 10f, 5f };
+    [Tooltip("1回目のバウンド（0 → 上 → 0）にかかる時間")]
+    public float bounceDuration = 0.2f;
+    [Tooltip("ON: 低いバウンドほど短い時間で跳ねる（自然な跳ね方） / OFF: すべて同じ時間")]
+    public bool scaleDurationByHeight = true;
+
+    [Header("フェード")]
+    [Tooltip("フェードインの時間")]
+    public float fadeInDuration = 0.1f;
+    [Tooltip("動きが終わってから消え始めるまでの待ち時間")]
+    public float holdTime = 0.3f;
+    [Tooltip("フェードアウトの時間。長めがおすすめ")]
+    public float fadeOutDuration = 0.6f;
+
+    [Header("その他")]
+    public bool playOnStart = false;
+    [Tooltip("【ゲーム用】ゲーム起動時に Points Source Text をアルファ0（透明）にする。アニメーションのフェードインで初めて見えるようにするため")]
+    public bool hideSourceTextOnAwake = true;
+
+    private TextMeshProUGUI _tmp;
+    private float _timer;
+    private bool _playing;
+    private Color _sourceColor = Color.white; // Points Source Text の元の色（アルファ0にする前の値）
+
+    private void Awake()
+    {
+        if (mode != PopupSourceMode.Game || pointsSourceText == null) return;
+
+        // 見た目コピー用に、アルファ0にする前の色を保存しておく
+        _sourceColor = pointsSourceText.color;
+
+        // ゲーム起動時は元の文字を透明にしておく（フェードインで現れるように）
+        if (hideSourceTextOnAwake)
+            pointsSourceText.alpha = 0f;
+    }
+
+    private void Start()
+    {
+        if (playOnStart) Play();
+    }
+
+    private void Update()
+    {
+        if (IsPlayKeyPressed()) Play();
+    }
+
+    // TMP が自分でメッシュを作り直した後に頂点をいじるため LateUpdate で行う
+    private void LateUpdate()
+    {
+        if (!_playing || _tmp == null) return;
+
+        _timer += Time.deltaTime;
+        bool anyActive = ApplyAnimation();
+
+        if (!anyActive)
+        {
+            Clear();
+            _playing = false;
+        }
+    }
+
+    private bool IsPlayKeyPressed()
+    {
+#if ENABLE_LEGACY_INPUT_MANAGER
+        return Input.GetKeyDown(playKey);
+#elif ENABLE_INPUT_SYSTEM
+        if (Keyboard.current == null) return false;
+        string name = playKey.ToString()
+            .Replace("Alpha", "Digit")
+            .Replace("Return", "Enter")
+            .Replace("Keypad", "Numpad");
+        if (Enum.TryParse(name, out Key key))
+        {
+            var control = Keyboard.current[key];
+            return control != null && control.wasPressedThisFrame;
+        }
+        return false;
+#else
+        return false;
+#endif
+    }
+
+    /// <summary>現在のモードに応じたポイントで再生</summary>
+    [ContextMenu("Play")]
+    public void Play()
+    {
+        if (TryGetCurrentPoints(out int value))
+            Play(value);
+    }
+
+    /// <summary>ポイントを指定して再生（他スクリプトから呼べる）</summary>
+    public void Play(int value)
+    {
+        Clear();
+        string text = (value >= 0 ? "+" : "-") + Mathf.Abs(value);
+        BuildText(text);
+        _timer = 0f;
+        _playing = true;
+        ApplyAnimation(); // 初期状態（見えない）を即反映
+    }
+
+    private bool TryGetCurrentPoints(out int value)
+    {
+        if (mode == PopupSourceMode.Test)
+        {
+            value = points;
+            return true;
+        }
+
+        value = 0;
+        if (pointsSourceText == null)
+        {
+            Debug.LogWarning("[PointBounceAnimation] ゲームモードですが Points Source Text が未設定です。", this);
+            return false;
+        }
+
+        // リッチテキストのタグを除いた表示文字列から、数字・符号だけを取り出す
+        string raw = pointsSourceText.GetParsedText();
+        var sb = new System.Text.StringBuilder();
+        foreach (char c in raw)
+        {
+            if (char.IsDigit(c) || c == '-' || c == '+') sb.Append(c);
+            else if (c == '－' || c == '−') sb.Append('-');                          // 全角マイナス
+            else if (c >= '０' && c <= '９') sb.Append((char)('0' + (c - '０')));    // 全角数字
+        }
+
+        if (!int.TryParse(sb.ToString(), System.Globalization.NumberStyles.AllowLeadingSign,
+                          System.Globalization.CultureInfo.InvariantCulture, out value))
+        {
+            Debug.LogWarning("[PointBounceAnimation] TMP から数字を読み取れませんでした: \"" + raw + "\"", this);
+            return false;
+        }
+        return true;
+    }
+
+    private void Clear()
+    {
+        if (_tmp != null) Destroy(_tmp.gameObject);
+        _tmp = null;
+    }
+
+    /// <summary>文字列全体を1つの TMP として生成する</summary>
+    private void BuildText(string text)
+    {
+        var go = new GameObject("PopupText", typeof(RectTransform));
+        go.transform.SetParent(transform, false);
+        _tmp = go.AddComponent<TextMeshProUGUI>();
+
+        // ゲーム用：見た目は pointsSourceText から取得 / テスト用：インスペクターの値を使用
+        bool useSource = mode == PopupSourceMode.Game && pointsSourceText != null;
+        float size;
+
+        if (useSource)
+        {
+            // フォント・マテリアル（アウトライン/グロー/影など）・色・サイズ・スタイルをコピー
+            _tmp.font = pointsSourceText.font;
+            _tmp.fontSharedMaterial = pointsSourceText.fontSharedMaterial;
+            _tmp.fontStyle = pointsSourceText.fontStyle;
+            _tmp.fontSize = size = pointsSourceText.fontSize;
+            _tmp.color = _sourceColor; // アルファ0にする前の色を使う
+            _tmp.characterSpacing = pointsSourceText.characterSpacing;
+
+            // 頂点グラデーション（Color Gradient）もコピー → 文字列全体にかかる
+            _tmp.enableVertexGradient = pointsSourceText.enableVertexGradient;
+            _tmp.colorGradient = pointsSourceText.colorGradient;
+            _tmp.colorGradientPreset = pointsSourceText.colorGradientPreset;
+        }
+        else
+        {
+            if (font != null) _tmp.font = font;
+            _tmp.fontSize = size = fontSize;
+            _tmp.color = textColor;
+            _tmp.outlineColor = outlineColor;
+            _tmp.outlineWidth = outlineWidth;
+            _tmp.characterSpacing = letterSpacing;
+        }
+
+        _tmp.text = text;
+        _tmp.alignment = TextAlignmentOptions.Center;
+        _tmp.textWrappingMode = TextWrappingModes.NoWrap;
+        _tmp.raycastTarget = false;
+
+        var rt = _tmp.rectTransform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = Vector2.zero;
+        Vector2 preferred = _tmp.GetPreferredValues(text);
+        rt.sizeDelta = new Vector2(preferred.x, size * 1.3f);
+    }
+
+    /// <summary>各文字の位置とアルファを更新。まだ再生中なら true</summary>
+    private bool ApplyAnimation()
+    {
+        if (_tmp == null) return false;
+
+        // 毎フレームメッシュを作り直してから頂点を動かす（累積しないように）
+        _tmp.ForceMeshUpdate();
+        var textInfo = _tmp.textInfo;
+
+        float fadeOutStart = GetMotionDuration() + holdTime;
+        float charEnd = fadeOutStart + fadeOutDuration;
+        bool anyActive = false;
+
+        for (int i = 0; i < textInfo.characterCount; i++)
+        {
+            var info = textInfo.characterInfo[i];
+            if (!info.isVisible) continue;
+
+            // 「+」が先、少し遅れて数字が順番に出る
+            float delay = (i == 0) ? 0f : plusToFirstDigitDelay + (i - 1) * digitInterval;
+            float t = _timer - delay;
+
+            float y, alpha;
+            if (t < 0f)
+            {
+                y = 0f;
+                alpha = 0f;
+                anyActive = true;
+            }
+            else if (t >= charEnd)
+            {
+                y = 0f;
+                alpha = 0f;
+            }
+            else
+            {
+                anyActive = true;
+                y = EvaluateBounce(t);
+
+                float aIn = fadeInDuration > 0f ? Mathf.Clamp01(t / fadeInDuration) : 1f;
+                float aOut = 1f;
+                if (t > fadeOutStart)
+                    aOut = fadeOutDuration > 0f ? 1f - Mathf.Clamp01((t - fadeOutStart) / fadeOutDuration) : 0f;
+                alpha = aIn * aOut;
+            }
+
+            int mi = info.materialReferenceIndex;
+            int vi = info.vertexIndex;
+            Vector3[] verts = textInfo.meshInfo[mi].vertices;
+            Color32[] cols = textInfo.meshInfo[mi].colors32;
+            Vector3 offset = new Vector3(0f, y, 0f);
+
+            for (int j = 0; j < 4; j++)
+            {
+                verts[vi + j] += offset;
+
+                // グラデーションの色はそのまま、アルファだけ掛ける
+                Color32 c = cols[vi + j];
+                c.a = (byte)Mathf.RoundToInt(c.a * alpha);
+                cols[vi + j] = c;
+            }
+        }
+
+        _tmp.UpdateVertexData(TMP_VertexDataUpdateFlags.Vertices | TMP_VertexDataUpdateFlags.Colors32);
+        return anyActive;
+    }
+
+    /// <summary>
+    /// バウンドの高さ（0が元の位置）。
+    /// 0 → 上に bounceHeights[0] → 0 → 上に bounceHeights[1] → 0 … と順に跳ねる。
+    /// </summary>
+    private float EvaluateBounce(float t)
+    {
+        if (bounceHeights == null || bounceHeights.Length == 0) return 0f;
+
+        float start = 0f;
+        for (int i = 0; i < bounceHeights.Length; i++)
+        {
+            float duration = GetBounceDuration(i);
+            if (duration <= 0f) continue;
+
+            if (t < start + duration)
+            {
+                float u = (t - start) / duration;
+                return bounceHeights[i] * 4f * u * (1f - u); // 0 → 山なり → 0
+            }
+            start += duration;
+        }
+        return 0f;
+    }
+
+    /// <summary>i 回目のバウンドにかかる時間</summary>
+    private float GetBounceDuration(int index)
+    {
+        if (!scaleDurationByHeight || bounceHeights[0] <= 0f)
+            return bounceDuration;
+
+        // 高さが低いほど短い時間（重力で跳ねる動きに近い）
+        float ratio = Mathf.Clamp01(bounceHeights[index] / bounceHeights[0]);
+        return bounceDuration * Mathf.Sqrt(ratio);
+    }
+
+    /// <summary>全バウンドにかかる時間の合計</summary>
+    private float GetMotionDuration()
+    {
+        if (bounceHeights == null) return 0f;
+
+        float total = 0f;
+        for (int i = 0; i < bounceHeights.Length; i++)
+            total += GetBounceDuration(i);
+        return total;
+    }
+}
+
+#if UNITY_EDITOR
+/// <summary>
+/// インスペクター表示用（同じファイル内なので Editor フォルダは不要）。
+///   Test: Points と見た目（フォント・色・アウトラインなど）を表示
+///   Game: Points Source Text だけを表示（見た目はそのTMPから取得）
+/// </summary>
+[CustomEditor(typeof(PointBounceAnimation))]
+public class PointBounceAnimationInspector : Editor
+{
+    public override void OnInspectorGUI()
+    {
+        serializedObject.Update();
+
+        bool isGame = serializedObject.FindProperty("mode").enumValueIndex == (int)PopupSourceMode.Game;
+
+        var prop = serializedObject.GetIterator();
+        bool enterChildren = true;
+        while (prop.NextVisible(enterChildren))
+        {
+            enterChildren = false;
+
+            if (prop.propertyPath == "m_Script")
+            {
+                using (new EditorGUI.DisabledScope(true))
+                    EditorGUILayout.PropertyField(prop, true);
+                continue;
+            }
+
+            if (prop.name == "points" && isGame) continue;
+            if (prop.name == "pointsSourceText" && !isGame) continue;
+
+            if (isGame && (prop.name == "font" || prop.name == "fontSize" || prop.name == "textColor" ||
+                           prop.name == "outlineColor" || prop.name == "outlineWidth" || prop.name == "letterSpacing"))
+                continue;
+
+            EditorGUILayout.PropertyField(prop, true);
+        }
+
+        serializedObject.ApplyModifiedProperties();
+    }
+}
+#endif
