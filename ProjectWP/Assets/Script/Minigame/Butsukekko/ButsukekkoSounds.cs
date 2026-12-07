@@ -8,6 +8,7 @@ using UnityEngine;
 ///
 /// 流れと音
 ///   「ヒット」の出来事       → 命中音(全員の端末で鳴る)
+///   「金の玉ヒット」の出来事 → 金の玉の音(命中音に重ねて、全員の端末で鳴る)
 ///   自分の点数が増えた       → 得点音(当てた本人の端末だけで鳴る。命中音とかぶらないよう、少し遅らせる)
 ///
 /// MinigameInfo の出来事を聞くだけなので、NetworkObject は不要。
@@ -16,6 +17,7 @@ public class ButsukekkoSounds : MonoBehaviour
 {
     [Header("音(SoundLibrary のID。空欄 = 鳴らさない)")]
     [SerializeField] private string hitId = "Butsukekko_Hit";
+    [SerializeField] private string goldHitId = "Butsukekko_GoldHit";
     [SerializeField] private string scoreId = "Butsukekko_Score";
 
     [Header("タイミング")]
@@ -39,6 +41,7 @@ public class ButsukekkoSounds : MonoBehaviour
     private void HandleCustomEvent(string eventName, MinigameValue value, int slot)
     {
         if (eventName == ButsukekkoMinigame.HitEventName) { Play(hitId); }
+        if (eventName == ButsukekkoMinigame.GoldHitEventName) { Play(goldHitId); }
     }
 
     // 自分の点数が増えたときだけ鳴らす(= 当てた本人の端末だけで鳴る)。

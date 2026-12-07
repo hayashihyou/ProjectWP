@@ -63101,13 +63101,71 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4123933068420311917, guid: 9e013b15283e8554e9895bb016c2b410, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8615900897484142691}
+    - targetCorrespondingSourceObject: {fileID: 4739018400120743558, guid: 9e013b15283e8554e9895bb016c2b410, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4610971419818705617}
   m_SourcePrefab: {fileID: 100100000, guid: 9e013b15283e8554e9895bb016c2b410, type: 3}
+--- !u!1 &1868400753132142370 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4123933068420311917, guid: 9e013b15283e8554e9895bb016c2b410, type: 3}
+  m_PrefabInstance: {fileID: 2366293966312084559}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &8615900897484142691
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1868400753132142370}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: afae86e1de02ab045b67c14b90ab5160, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ButsukekkoWindProp
+  motion: 0
+  distance: 1
+  duration: 1.4
+  delay: 0.02
+  flyHeight: 1
+  flySpinSpeed: 600
+  landHeight: 0.02
+  rollRadius: 0.15
+  slideTilt: 4
 --- !u!4 &2484421466201128208 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 192726771826387295, guid: 9e013b15283e8554e9895bb016c2b410, type: 3}
   m_PrefabInstance: {fileID: 2366293966312084559}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &6994833435920577225 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4739018400120743558, guid: 9e013b15283e8554e9895bb016c2b410, type: 3}
+  m_PrefabInstance: {fileID: 2366293966312084559}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &4610971419818705617
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6994833435920577225}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: afae86e1de02ab045b67c14b90ab5160, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ButsukekkoWindProp
+  motion: 0
+  distance: 1.3
+  duration: 1.5
+  delay: 0.06
+  flyHeight: 1.2
+  flySpinSpeed: 600
+  landHeight: 0.02
+  rollRadius: 0.15
+  slideTilt: 4
 --- !u!1001 &2597909064790397544
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -63427,13 +63485,71 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4123933068420311917, guid: 9e013b15283e8554e9895bb016c2b410, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8254130488676200480}
+    - targetCorrespondingSourceObject: {fileID: 4739018400120743558, guid: 9e013b15283e8554e9895bb016c2b410, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3449085191017664725}
   m_SourcePrefab: {fileID: 100100000, guid: 9e013b15283e8554e9895bb016c2b410, type: 3}
+--- !u!1 &1620693268723090760 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4123933068420311917, guid: 9e013b15283e8554e9895bb016c2b410, type: 3}
+  m_PrefabInstance: {fileID: 3406688028254973477}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &8254130488676200480
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1620693268723090760}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: afae86e1de02ab045b67c14b90ab5160, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ButsukekkoWindProp
+  motion: 0
+  distance: 1
+  duration: 1.4
+  delay: 0.26
+  flyHeight: 1
+  flySpinSpeed: 600
+  landHeight: 0.02
+  rollRadius: 0.15
+  slideTilt: 4
 --- !u!4 &3308544064325797754 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 192726771826387295, guid: 9e013b15283e8554e9895bb016c2b410, type: 3}
   m_PrefabInstance: {fileID: 3406688028254973477}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &7963099260202387619 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4739018400120743558, guid: 9e013b15283e8554e9895bb016c2b410, type: 3}
+  m_PrefabInstance: {fileID: 3406688028254973477}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &3449085191017664725
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7963099260202387619}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: afae86e1de02ab045b67c14b90ab5160, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ButsukekkoWindProp
+  motion: 0
+  distance: 1
+  duration: 1.5
+  delay: 0.3
+  flyHeight: 1.2
+  flySpinSpeed: 600
+  landHeight: 0.02
+  rollRadius: 0.15
+  slideTilt: 4
 --- !u!1001 &3509019317848460121
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -63505,13 +63621,42 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 22e13c71fd94a6b4d9af4cbfd60c09ec, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3098859049491640066}
   m_SourcePrefab: {fileID: 100100000, guid: 22e13c71fd94a6b4d9af4cbfd60c09ec, type: 3}
 --- !u!4 &3978986376491838642 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 22e13c71fd94a6b4d9af4cbfd60c09ec, type: 3}
   m_PrefabInstance: {fileID: 3509019317848460121}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &4356075591302805000 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 22e13c71fd94a6b4d9af4cbfd60c09ec, type: 3}
+  m_PrefabInstance: {fileID: 3509019317848460121}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &3098859049491640066
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4356075591302805000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: afae86e1de02ab045b67c14b90ab5160, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ButsukekkoWindProp
+  motion: 1
+  distance: 5.5
+  duration: 1.8
+  delay: 0.02
+  flyHeight: 1.5
+  flySpinSpeed: 600
+  landHeight: 0.02
+  rollRadius: 0.2
+  slideTilt: 4
 --- !u!1001 &3855596489078781507
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -63599,13 +63744,42 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5448679462217867468, guid: b95d91d909070fd4d937c3ab2c3142b6, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3554204938155408150}
   m_SourcePrefab: {fileID: 100100000, guid: b95d91d909070fd4d937c3ab2c3142b6, type: 3}
 --- !u!4 &2032373743248610642 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 3005490514320597777, guid: b95d91d909070fd4d937c3ab2c3142b6, type: 3}
   m_PrefabInstance: {fileID: 3855596489078781507}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &9087223422433285775 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5448679462217867468, guid: b95d91d909070fd4d937c3ab2c3142b6, type: 3}
+  m_PrefabInstance: {fileID: 3855596489078781507}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &3554204938155408150
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9087223422433285775}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: afae86e1de02ab045b67c14b90ab5160, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ButsukekkoWindProp
+  motion: 0
+  distance: 4
+  duration: 1.6
+  delay: 0.15
+  flyHeight: 1.2
+  flySpinSpeed: 600
+  landHeight: 0.02
+  rollRadius: 0.15
+  slideTilt: 4
 --- !u!1001 &4571061299492732742
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -64283,8 +64457,37 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5902098872486304549, guid: e6f77d61bd2ed3d46aed7c7048718aa7, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3112010424973685419}
   m_SourcePrefab: {fileID: 100100000, guid: e6f77d61bd2ed3d46aed7c7048718aa7, type: 3}
+--- !u!1 &986336955121493220 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5902098872486304549, guid: e6f77d61bd2ed3d46aed7c7048718aa7, type: 3}
+  m_PrefabInstance: {fileID: 6654169172817018817}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &3112010424973685419
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 986336955121493220}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: afae86e1de02ab045b67c14b90ab5160, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ButsukekkoWindProp
+  motion: 2
+  distance: 0.6
+  duration: 1.3
+  delay: 0.25
+  flyHeight: 1.5
+  flySpinSpeed: 600
+  landHeight: 0.02
+  rollRadius: 0.15
+  slideTilt: 4
 --- !u!4 &6240352760288930279 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 775310035943855654, guid: e6f77d61bd2ed3d46aed7c7048718aa7, type: 3}
@@ -64361,8 +64564,37 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 22e13c71fd94a6b4d9af4cbfd60c09ec, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7219506552590121198}
   m_SourcePrefab: {fileID: 100100000, guid: 22e13c71fd94a6b4d9af4cbfd60c09ec, type: 3}
+--- !u!1 &6992777602298777957 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 22e13c71fd94a6b4d9af4cbfd60c09ec, type: 3}
+  m_PrefabInstance: {fileID: 7911206064012307508}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &7219506552590121198
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6992777602298777957}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: afae86e1de02ab045b67c14b90ab5160, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ButsukekkoWindProp
+  motion: 1
+  distance: 4
+  duration: 1.6
+  delay: 0.05
+  flyHeight: 1.5
+  flySpinSpeed: 600
+  landHeight: 0.02
+  rollRadius: 0.2
+  slideTilt: 4
 --- !u!4 &7656267261730343903 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 22e13c71fd94a6b4d9af4cbfd60c09ec, type: 3}

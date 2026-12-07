@@ -9,7 +9,8 @@ using UnityEngine.Events;
 /// ・このオブジェクトの位置・向きにキャラクターのモデルが立つ
 /// ・「〇位」の文字(SampleScene の No1〜No4)を、キャラクターの頭の上に付いていくように動かす
 ///
-/// 同着のとき(例: 1位が2人)は、2番目の台の文字も「1位」に書き換わる
+/// 同着のとき(例: 1位が2人)は、2番目の台の文字も「1位」に書き換わり、
+/// 文字の色も1位の台(No1)の色にそろう(色は「その順位の台の文字」にシーンで付けた色を使う)
 /// </summary>
 public class ResultRankSpot : MonoBehaviour
 {
@@ -64,12 +65,35 @@ public class ResultRankSpot : MonoBehaviour
     public string AnimationState => animationState;
 
 
+    /// <summary>「〇位」の文字の色(文字の色とグラデーション)</summary>
+    public struct LabelStyle
+    {
+        public Color Color;
+        public bool UseGradient;
+        public VertexGradient Gradient;
+    }
+
+    /// <summary>シーンでこの台の文字に付けた色(この台の順位の色として、同着の台にも使う)</summary>
+    public LabelStyle OriginalLabelStyle { get; private set; }
+
+
     private Canvas labelCanvas;
     private Camera viewCamera;
 
 
     private void Awake()
     {
+        // 書き換える前に、シーンで付けた文字の色を覚えておく
+        if (rankLabel != null)
+        {
+            OriginalLabelStyle = new LabelStyle
+            {
+                Color = rankLabel.color,
+                UseGradient = rankLabel.enableVertexGradient,
+                Gradient = rankLabel.colorGradient,
+            };
+        }
+
         if (labelAnchor != null)
         {
             labelCanvas = labelAnchor.GetComponentInParent<Canvas>();
@@ -79,7 +103,8 @@ public class ResultRankSpot : MonoBehaviour
 
 
     /// <summary>この台に人を立たせる(ResultPlayerLineup が呼ぶ)</summary>
-    public void Show(MinigameRankEntry entry, GameObject model, Camera cam)
+    /// <param name="labelStyle">「〇位」の文字に付ける色(その順位の台の色)。null ならこの台の色のまま</param>
+    public void Show(MinigameRankEntry entry, GameObject model, Camera cam, LabelStyle? labelStyle = null)
     {
         Entry = entry;
         Model = model;
@@ -89,6 +114,7 @@ public class ResultRankSpot : MonoBehaviour
         if (rankLabel != null)
         {
             rankLabel.SetRubyText(labelFormat.Replace("{0}", entry.Rank.ToString()));
+            ApplyLabelStyle(labelStyle ?? OriginalLabelStyle);
         }
 
         if (labelAnchor != null)
@@ -114,6 +140,23 @@ public class ResultRankSpot : MonoBehaviour
         Model = null;
         IsUsed = false;
         if (labelAnchor != null) labelAnchor.gameObject.SetActive(false);
+    }
+
+
+    // 「〇位」の文字の色を変える(透明度は今のまま。フェードインの途中でも消えたり出たりしないように)
+    private void ApplyLabelStyle(LabelStyle style)
+    {
+        // 光る演出(TextFlashAnim)は覚えている色に戻そうとするので、止めてから色を変え、覚え直させる
+        TextFlashAnim flash = rankLabel.GetComponent<TextFlashAnim>();
+        if (flash != null) flash.Stop();
+
+        Color color = style.Color;
+        color.a = rankLabel.color.a;
+        rankLabel.color = color;
+        rankLabel.enableVertexGradient = style.UseGradient;
+        rankLabel.colorGradient = style.Gradient;
+
+        if (flash != null) flash.RefreshBaseColor();
     }
 
 

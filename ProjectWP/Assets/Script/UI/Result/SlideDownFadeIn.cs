@@ -137,7 +137,8 @@ public class SlideDownFadeIn : MonoBehaviour
             ? Vector2.LerpUnclamped(basePosition + startOffset, basePosition, t)
             : basePosition;
 
-        Color c = baseColor;
+        // 色(RGB)は今の色のまま、透明度だけ変える(リザルトで順位に合わせて色を変えても戻さないように)
+        Color c = target.color;
         c.a = baseColor.a * (useFadeIn ? Mathf.Clamp01(t) : 1f);
         target.color = c;
     }
