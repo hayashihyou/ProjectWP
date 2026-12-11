@@ -14,11 +14,21 @@ public class CameraCenterPhotographer : MonoBehaviour
     [Tooltip("撮影対象(プレイヤー)。今はシーンに置いたダミーを入れる")]
     [SerializeField] private List<Transform> subjects = new List<Transform>();
 
+    [Tooltip("写真には写さないもの(カメラの台など)。撮るときだけ見えなくする。子もまとめて消える")]
+    [SerializeField] private List<GameObject> hiddenInPhoto = new List<GameObject>();
+
     private CameraCenterCameraApplier cameraApplier;
+    private readonly List<Renderer> hiddenRenderers = new List<Renderer>();
 
     private void Awake()
     {
         cameraApplier = photoCamera.GetComponent<CameraCenterCameraApplier>();
+
+        // 写さないものの Renderer をまとめておく(撮るたびに探さなくて済むように)
+        foreach (GameObject target in hiddenInPhoto)
+        {
+            if (target != null) hiddenRenderers.AddRange(target.GetComponentsInChildren<Renderer>());
+        }
     }
 
     /// <summary>
@@ -55,16 +65,27 @@ public class CameraCenterPhotographer : MonoBehaviour
     }
 
     /// <summary>
-    /// カメラの映像を Texture2D にする。
+    /// 今撮ったらどう写るかを、RenderTexture に描く(調整用のプレビュー。記録は作らない)。
     /// </summary>
-    private Texture2D CaptureImage(int width, int height)
+    public void RenderPreview(RenderTexture target)
     {
-        RenderTexture renderTexture = RenderTexture.GetTemporary(width, height, 24);
+        photoCamera.aspect = (float)target.width / target.height;
+        RenderCamera(target);
+        photoCamera.ResetAspect();
+    }
+
+    /// <summary>
+    /// 撮影用カメラの映像を、ボケや色の効果つきで RenderTexture に描く。
+    /// </summary>
+    private void RenderCamera(RenderTexture target)
+    {
+        cameraApplier.SetEffectsActive(true);
+        SetHiddenVisible(false);
 
         // URP では RenderRequest でカメラの映像を RenderTexture に描く。
         // SingleCameraRequest だと Volume(ボケや色)が更新されず、1回前の効果で写ってしまうので StandardRequest を使う
         RenderPipeline.StandardRequest request = new RenderPipeline.StandardRequest();
-        request.destination = renderTexture;
+        request.destination = target;
         if (RenderPipeline.SupportsRenderRequest(photoCamera, request))
         {
             RenderPipeline.SubmitRenderRequest(photoCamera, request);
@@ -73,10 +94,33 @@ public class CameraCenterPhotographer : MonoBehaviour
         {
             // 念のための予備(URP 以外で動かしたとき)
             RenderTexture previousTarget = photoCamera.targetTexture;
-            photoCamera.targetTexture = renderTexture;
+            photoCamera.targetTexture = target;
             photoCamera.Render();
             photoCamera.targetTexture = previousTarget;
         }
+
+        SetHiddenVisible(true);
+        cameraApplier.SetEffectsActive(false);
+    }
+
+    /// <summary>
+    /// 写真に写さないものを、見せる/隠す。
+    /// </summary>
+    private void SetHiddenVisible(bool visible)
+    {
+        foreach (Renderer target in hiddenRenderers)
+        {
+            if (target != null) target.enabled = visible;
+        }
+    }
+
+    /// <summary>
+    /// カメラの映像を Texture2D にする。
+    /// </summary>
+    private Texture2D CaptureImage(int width, int height)
+    {
+        RenderTexture renderTexture = RenderTexture.GetTemporary(width, height, 24);
+        RenderCamera(renderTexture);
 
         // RenderTexture の中身を Texture2D に写す
         RenderTexture previousActive = RenderTexture.active;

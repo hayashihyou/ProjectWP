@@ -18,14 +18,14 @@ public enum CameraCenterPhotoAspect
 public class CameraCenterCameraSettings : ScriptableObject
 {
     [Header("位置と向き")]
-    [Tooltip("カメラの横と奥行きの位置(X と Z)。Play 中は WASD で動かす")]
+    [Tooltip("カメラの横と奥行きの位置(X と Z)。台の位置に合わせる")]
     public Vector2 groundPosition = new Vector2(0f, -5.5f);
 
     [Tooltip("カメラの高さ(m)")]
     [Range(0.1f, 10f)] public float height = 1.6f;
 
     [Tooltip("上下の向き(度)。プラスで下を向く")]
-    [Range(-60f, 60f)] public float pitch = 10f;
+    [Range(-80f, 80f)] public float pitch = 10f;
 
     [Tooltip("左右の向き(度)。プラスで右を向く")]
     [Range(-180f, 180f)] public float yaw = 0f;
@@ -43,6 +43,16 @@ public class CameraCenterCameraSettings : ScriptableObject
 
     [Tooltip("ピントを合わせる距離(カメラから何 m か)")]
     [Range(0.5f, 20f)] public float focusDistance = 5.5f;
+
+    [Header("奥のぼかし")]
+    [Tooltip("遠くの景色だけをぼかす強さ。0 でぼかしなし。上の「ボケの強さ」を使っている間は、そちらが優先")]
+    [Range(0f, 1.5f)] public float farBlurStrength = 1f;
+
+    [Tooltip("ぼけ始める距離(カメラから何 m か)。これより手前はくっきり写る")]
+    [Range(5f, 80f)] public float farBlurStart = 24f;
+
+    [Tooltip("いちばんぼける距離(カメラから何 m か)")]
+    [Range(10f, 120f)] public float farBlurEnd = 55f;
 
     [Header("色と明るさ")]
     [Tooltip("明るさ。プラスで明るい")]
