@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
 using Unity.Netcode.Components;
@@ -27,9 +27,17 @@ public class ButsukekkoBall : NetworkBehaviour
     [Tooltip("当たった直後、誰も拾えない時間(秒)。当てられた人がすぐ拾い返せないようにする")]
     [SerializeField] private float pickupCooldown = 0.5f;
 
+    [Tooltip("投げた人が、手から離した後に自分のボールを拾い直せない時間(秒)。投げた直後に自分で拾ってしまうのを防ぐ")]
+    [SerializeField] private float throwerPickupCooldown = 0.5f;
+
+
     [Header("投げる")]
     [Tooltip("投げるボタンを押してから、手からボールが離れるまでの秒数。投げるアニメーションに合わせる")]
     [SerializeField] private float releaseDelay = 0.35f;
+
+    [Tooltip("手から離すとき、ボールの下端を足元から最低これだけ浮かせる(m)。手が低い位置でも床にめり込んだまま飛ばさないため")]
+    [SerializeField] private float releaseFloorMargin = 0.05f;
+
 
     [Tooltip("前方向の速さ")]
     [SerializeField] private float throwForwardSpeed = 12f;
@@ -112,6 +120,9 @@ public class ButsukekkoBall : NetworkBehaviour
     private bool isReleasing;
     private float releaseTimer;
     private float cooldownTimer;
+    private int noPickupSlot = -1;     // 投げた直後で、拾い直せない人の枠番号
+    private float noPickupTimer;       // その人が拾い直せない残り時間
+
 
     // 風に乗って飛んでくる途中(サーバーだけが使う)。物理は止めて、決めた道すじを動かす
     private bool isBlownIn;
@@ -229,6 +240,17 @@ public class ButsukekkoBall : NetworkBehaviour
         {
             IgnorePlayerColliders();
         }
+
+        // 持っている間は、飛んできたほかのボールが跳ね返らず貫通するようにする
+        if (IsSpawned) { ApplyHeldCollision(state.Value == BallState.Held); }
+    }
+
+    // 持っている間だけコライダーをトリガーにして、物理でぶつからないようにする。
+    // (コライダーを無効にすると、プレイヤーとの IgnoreCollision が消えてしまうので、無効にはしない)
+    // 拾う・当たるの判定は距離で行うので、トリガーにしても影響はない
+    private void ApplyHeldCollision(bool held)
+    {
+        if (ballCollider != null && ballCollider.isTrigger != held) { ballCollider.isTrigger = held; }
     }
 
     // 持っている間は、持っている人の手に付いていく(アニメーションが動いた後に合わせる)
@@ -260,6 +282,8 @@ public class ButsukekkoBall : NetworkBehaviour
         }
 
         if (cooldownTimer > 0f) { cooldownTimer -= Time.fixedDeltaTime; }
+
+        if (noPickupTimer > 0f) { noPickupTimer -= Time.fixedDeltaTime; }
 
         bool playing = minigame != null && minigame.Phase == MinigamePhase.Playing;
 
@@ -383,6 +407,9 @@ public class ButsukekkoBall : NetworkBehaviour
         isBlownIn = false;
         throwerSlot = -1;
         cooldownTimer = 0f;
+        noPickupSlot = -1;
+        noPickupTimer = 0f;
+
         holderSlot.Value = -1;
         state.Value = BallState.Idle;
 
@@ -412,6 +439,8 @@ public class ButsukekkoBall : NetworkBehaviour
             if (player == null) { continue; }
             int slot = player.SlotIndex;
             if (slot < 0 || IsHeldBy(slot)) { continue; }
+            if (slot == noPickupSlot && noPickupTimer > 0f) { continue; } // 投げた直後の本人は拾えない
+
 
             if (IsInsideBody(player.transform.position, ballPosition, pickupRadius))
             {
@@ -431,6 +460,8 @@ public class ButsukekkoBall : NetworkBehaviour
         throwerSlot = -1;
         holderSlot.Value = slot;
         state.Value = BallState.Held;
+        ApplyHeldCollision(true);
+
     }
 
     private void ServerUpdateHeld()
@@ -459,6 +490,11 @@ public class ButsukekkoBall : NetworkBehaviour
         isReleasing = false;
         throwerSlot = holderSlot.Value;
 
+        // 投げた本人は、しばらく拾い直せないようにする
+        noPickupSlot = throwerSlot;
+        noPickupTimer = throwerPickupCooldown;
+
+
         // キャラクターの向き(水平方向)に投げる
         Vector3 forward = holder.transform.forward;
         forward.y = 0f;
@@ -468,7 +504,15 @@ public class ButsukekkoBall : NetworkBehaviour
         holderSlot.Value = -1;
         state.Value = BallState.Flying;
 
-        rb.position = transform.position;
+        // 手が低いとボールが床にめり込んだまま飛び、すぐ「床に落ちた」扱いになる。
+        // それを防ぐため、ボールの下端が足元より上に来るように持ち上げてから飛ばす
+        Vector3 releasePosition = transform.position;
+        float minY = holder.transform.position.y + GetBallRadius() + releaseFloorMargin;
+        if (releasePosition.y < minY) { releasePosition.y = minY; }
+        transform.position = releasePosition;
+        rb.position = releasePosition;
+        ApplyHeldCollision(false);
+
         rb.isKinematic = false;
         rb.linearVelocity = forward * throwForwardSpeed + Vector3.up * throwUpSpeed;
         rb.angularVelocity = Vector3.zero;
@@ -527,6 +571,17 @@ public class ButsukekkoBall : NetworkBehaviour
         Vector2 flat = new Vector2(point.x - feetPosition.x, point.z - feetPosition.z);
         return flat.sqrMagnitude <= radius * radius;
     }
+
+    // ボールの半径(コライダーの半径 × 大きさ)。大きさを変えても自動で合う
+    private float GetBallRadius()
+    {
+        SphereCollider sphere = ballCollider as SphereCollider;
+        if (sphere == null) { return 0f; }
+
+        Vector3 s = transform.lossyScale;
+        return sphere.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z));
+    }
+
 
     // シーンにいるプレイヤーを探し直す(1秒に1回まで)。探し直したら true
     private bool RefreshPlayers(bool force)

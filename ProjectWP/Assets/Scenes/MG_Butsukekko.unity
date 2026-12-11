@@ -3826,7 +3826,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ButsukekkoHitManager
   ShowTopMostFoldoutHeaderGroup: 1
-  hitRadius: 0.5
+  hitRadius: 0.676
   bodyHeight: 1.4
   invincibleSeconds: 1.5
   blinkPerSecond: 10
