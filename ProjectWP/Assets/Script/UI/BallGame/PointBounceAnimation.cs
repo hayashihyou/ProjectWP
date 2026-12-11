@@ -232,6 +232,9 @@ public class PointBounceAnimation : MonoBehaviour
             _tmp.characterSpacing = letterSpacing;
         }
 
+        // ゲーム用：元の TMP のリッチテキスト（<size=30>+</size> など）を、文字ごとに引き継ぐ
+        if (useSource) text = ApplySourceStyles(text, pointsSourceText.text);
+
         _tmp.text = text;
         _tmp.alignment = TextAlignmentOptions.Center;
         _tmp.textWrappingMode = TextWrappingModes.NoWrap;
@@ -243,6 +246,102 @@ public class PointBounceAnimation : MonoBehaviour
         rt.anchoredPosition = Vector2.zero;
         Vector2 preferred = _tmp.GetPreferredValues(text);
         rt.sizeDelta = new Vector2(preferred.x, size * 1.3f);
+    }
+
+    // 元の TMP の1文字ぶんのタグ情報
+    private struct CharStyle
+    {
+        public string open;   // 例: "<size=30>"
+        public string close;  // 例: "</size>"
+    }
+
+    /// <summary>
+    /// 表示する文字列（例: "+10"）の各文字を、元の TMP の対応する文字のタグで包んで返す。
+    /// 例: 元が "&lt;size=30&gt;+&lt;/size&gt;5" のとき、"+10" → "&lt;size=30&gt;+&lt;/size&gt;10"
+    /// 元の文字より桁が多いときは、最後の文字（数字）のスタイルを使う。
+    /// タグは文字として数えられないので、アニメーションの文字番号はずれない。
+    /// </summary>
+    private static string ApplySourceStyles(string text, string rawSource)
+    {
+        var styles = ParseSourceStyles(rawSource, out string visible);
+        if (styles.Count == 0) return text;
+
+        bool sourceHasSign = visible.Length > 0 &&
+            (visible[0] == '+' || visible[0] == '-' || visible[0] == '＋' || visible[0] == '－');
+
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < text.Length; i++)
+        {
+            int idx = (i == 0) ? 0 : (sourceHasSign ? i : i - 1);
+            idx = Mathf.Clamp(idx, 0, styles.Count - 1);
+            sb.Append(styles[idx].open).Append(text[i]).Append(styles[idx].close);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// リッチテキストを読み取り、見える文字1つずつに「その文字にかかっているタグ」を対応づける。
+    /// 例: "&lt;size=30&gt;+&lt;/size&gt;5" → [ "+" : size=30 のタグ ,  "5" : タグなし ]
+    /// </summary>
+    private static System.Collections.Generic.List<CharStyle> ParseSourceStyles(string raw, out string visible)
+    {
+        var result = new System.Collections.Generic.List<CharStyle>();
+        var vis = new System.Text.StringBuilder();
+        var stack = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, string>>(); // (タグ名, 開きタグ全体)
+
+        int i = 0;
+        while (i < raw.Length)
+        {
+            if (raw[i] == '<')
+            {
+                int end = raw.IndexOf('>', i);
+                if (end > i)
+                {
+                    string tag = raw.Substring(i, end - i + 1);
+                    string inner = tag.Substring(1, tag.Length - 2).Trim();
+
+                    if (inner.StartsWith("/"))
+                    {
+                        string closeName = inner.Substring(1).Trim().ToLowerInvariant();
+                        for (int s = stack.Count - 1; s >= 0; s--)
+                        {
+                            if (stack[s].Key == closeName) { stack.RemoveAt(s); break; }
+                        }
+                        i = end + 1;
+                        continue;
+                    }
+
+                    // タグ名（= や空白の手前まで）。<#ff0000> は color として扱う
+                    int cut = inner.IndexOfAny(new[] { '=', ' ' });
+                    string name = (cut >= 0 ? inner.Substring(0, cut) : inner).ToLowerInvariant();
+                    if (name.StartsWith("#")) name = "color";
+
+                    // 文字そのものにならない単発タグは無視
+                    if (name == "br" || name == "sprite" || name == "space" || name == "page" || name == "nobr")
+                    {
+                        i = end + 1;
+                        continue;
+                    }
+
+                    stack.Add(new System.Collections.Generic.KeyValuePair<string, string>(name, tag));
+                    i = end + 1;
+                    continue;
+                }
+            }
+
+            // 見える文字：今開いているタグをそのまま記録
+            var open = new System.Text.StringBuilder();
+            var close = new System.Text.StringBuilder();
+            foreach (var t in stack) open.Append(t.Value);
+            for (int s = stack.Count - 1; s >= 0; s--) close.Append("</").Append(stack[s].Key).Append('>');
+
+            result.Add(new CharStyle { open = open.ToString(), close = close.ToString() });
+            vis.Append(raw[i]);
+            i++;
+        }
+
+        visible = vis.ToString();
+        return result;
     }
 
     /// <summary>各文字の位置とアルファを更新。まだ再生中なら true</summary>
