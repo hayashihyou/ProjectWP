@@ -8,7 +8,7 @@ using UnityEngine;
 /// </summary>
 public class CameraCenterPhoto
 {
-    /// <summary>撮った画像(表示用)</summary>
+    /// <summary>撮った画像(表示用)。採点用のデータだけ撮ったときは null</summary>
     public Texture2D Image;
 
     /// <summary>撮影したときのカメラの位置</summary>
@@ -28,8 +28,11 @@ public class CameraCenterPhoto
     /// </summary>
     public struct Subject
     {
-        /// <summary>被写体の名前(今はオブジェクト名。後でプレイヤー番号などに置き換える)</summary>
+        /// <summary>被写体の名前(オブジェクト名。ログ用)</summary>
         public string Name;
+
+        /// <summary>プレイヤーの枠番号(0 = 1P)</summary>
+        public int SlotIndex;
 
         /// <summary>撮影した瞬間のワールド座標</summary>
         public Vector3 WorldPosition;

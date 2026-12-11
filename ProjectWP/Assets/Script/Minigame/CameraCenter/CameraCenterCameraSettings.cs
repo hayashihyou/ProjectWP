@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 
 /// <summary>写真の縦横比</summary>
@@ -11,7 +10,7 @@ public enum CameraCenterPhotoAspect
 
 /// <summary>
 /// 写真の写り方に関わる設定をまとめたアセット。カメラの位置・向き・画角・ボケ・色・写真の形を持つ。
-/// アセットなので、Play 中に変えた値も Play を止めたあとに残る。
+/// アセットなので、Play 中にインスペクターで変えた値も Play を止めたあとに残る。
 /// カメラの台を複数置くときは、台ごとにこのアセットを作れば、それぞれの写り方を持てる。
 /// </summary>
 [CreateAssetMenu(fileName = "CameraCenterCameraSettings", menuName = "Minigame/CameraCenter/カメラ設定")]
@@ -77,9 +76,6 @@ public class CameraCenterCameraSettings : ScriptableObject
     [Tooltip("写真の横幅(px)。大きいほどきれいだが、オンラインで送るときに重くなる")]
     [Range(320, 1920)] public int photoWidth = 960;
 
-    /// <summary>値が変わったとき(インスペクターでも、Play 中のパネルでも)</summary>
-    public event Action Changed;
-
     /// <summary>カメラを置くワールド座標</summary>
     public Vector3 Position
     {
@@ -104,23 +100,5 @@ public class CameraCenterCameraSettings : ScriptableObject
                 default: return 16f / 9f;
             }
         }
-    }
-
-    /// <summary>ほかの設定の値を、全部この設定に写す</summary>
-    public void CopyFrom(CameraCenterCameraSettings other)
-    {
-        JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(other), this);
-        NotifyChanged();
-    }
-
-    /// <summary>コードから値を変えたあとに呼ぶ</summary>
-    public void NotifyChanged()
-    {
-        if (Changed != null) Changed();
-    }
-
-    private void OnValidate()
-    {
-        NotifyChanged();
     }
 }

@@ -11,9 +11,6 @@ public class CameraCenterPhotographer : MonoBehaviour
     [Tooltip("撮影に使うカメラ。写真の大きさや縦横比は、このカメラに付けた CameraCenterCameraApplier の設定を使う")]
     [SerializeField] private Camera photoCamera;
 
-    [Tooltip("撮影対象(プレイヤー)。今はシーンに置いたダミーを入れる")]
-    [SerializeField] private List<Transform> subjects = new List<Transform>();
-
     [Tooltip("写真には写さないもの(カメラの台など)。撮るときだけ見えなくする。子もまとめて消える")]
     [SerializeField] private List<GameObject> hiddenInPhoto = new List<GameObject>();
 
@@ -33,8 +30,9 @@ public class CameraCenterPhotographer : MonoBehaviour
 
     /// <summary>
     /// 今のカメラの映像で写真を1枚撮る。
+    /// withImage を false にすると、画像は作らずに採点用のデータだけ記録する(サーバーの採点用。描画しないので軽い)。
     /// </summary>
-    public CameraCenterPhoto TakePhoto()
+    public CameraCenterPhoto TakePhoto(bool withImage = true)
     {
         CameraCenterCameraSettings settings = cameraApplier.Settings;
         int width = settings.photoWidth;
@@ -44,34 +42,24 @@ public class CameraCenterPhotographer : MonoBehaviour
         photoCamera.aspect = (float)width / height;
 
         CameraCenterPhoto photo = new CameraCenterPhoto();
-        photo.Image = CaptureImage(width, height);
+        if (withImage) photo.Image = CaptureImage(width, height);
         photo.CameraPosition = photoCamera.transform.position;
         photo.CameraRotation = photoCamera.transform.rotation;
         photo.FieldOfView = photoCamera.fieldOfView;
 
         // 写真の横幅が高さの何倍か(横のずれを高さの物差しに直すのに使う)
-        float aspect = (float)photo.Image.width / photo.Image.height;
+        float aspect = (float)width / height;
 
         // 被写体ごとに「画面のどこに写ったか」を記録する
-        foreach (Transform subject in subjects)
+        // 被写体 = シーンにいるプレイヤーのキャラクター(PlayerSlot)
+        foreach (PlayerSlot player in FindObjectsByType<PlayerSlot>(FindObjectsSortMode.None))
         {
-            if (subject == null) continue;
-            photo.Subjects.Add(RecordSubject(subject, aspect));
+            photo.Subjects.Add(RecordSubject(player.transform, player.SlotIndex, aspect));
         }
 
         // 画面の縦横比に戻す
         photoCamera.ResetAspect();
         return photo;
-    }
-
-    /// <summary>
-    /// 今撮ったらどう写るかを、RenderTexture に描く(調整用のプレビュー。記録は作らない)。
-    /// </summary>
-    public void RenderPreview(RenderTexture target)
-    {
-        photoCamera.aspect = (float)target.width / target.height;
-        RenderCamera(target);
-        photoCamera.ResetAspect();
     }
 
     /// <summary>
@@ -137,13 +125,14 @@ public class CameraCenterPhotographer : MonoBehaviour
     /// <summary>
     /// 被写体1人分の記録を作る。体の中心(見た目の中心)が画面のどこに写ったかを測る。
     /// </summary>
-    private CameraCenterPhoto.Subject RecordSubject(Transform subject, float aspect)
+    private CameraCenterPhoto.Subject RecordSubject(Transform subject, int slotIndex, float aspect)
     {
         Vector3 center = GetVisualCenter(subject);
         Vector3 viewport = photoCamera.WorldToViewportPoint(center);
 
         CameraCenterPhoto.Subject record = new CameraCenterPhoto.Subject();
         record.Name = subject.name;
+        record.SlotIndex = slotIndex;
         record.WorldPosition = subject.position;
         record.Rotation = subject.rotation;
         record.ViewportPosition = new Vector2(viewport.x, viewport.y);

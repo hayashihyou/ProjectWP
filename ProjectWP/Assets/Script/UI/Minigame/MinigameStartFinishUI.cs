@@ -27,6 +27,11 @@ public class MinigameStartFinishUI : MonoBehaviour
     [Tooltip("オン=毎ラウンドの終わりで「フィニッシュ」を出す。オフ=最後のラウンドだけ")]
     [SerializeField] private bool finishEveryRound = false;
 
+    [Tooltip("空欄 = ラウンドが終わった瞬間に「フィニッシュ」を出す。" +
+             "名前を入れる = ラウンドの終わりでは出さず、ミニゲームからこの名前の出来事(ServerSendEvent)が届いたときに出す" +
+             "(ラウンドの終わりの後に、写真などの演出を先に見せたいゲーム用)")]
+    [SerializeField] private string finishEventName = "";
+
 
     private void OnEnable()
     {
@@ -34,6 +39,7 @@ public class MinigameStartFinishUI : MonoBehaviour
         // プレイ(計測)が始まるのは MinigameBase の Start Signal Lead Seconds だけ後になる
         MinigameInfo.OnCountdown += HandleCountdown;
         MinigameInfo.OnRoundEnded += HandleRoundEnded;
+        MinigameInfo.OnCustomEvent += HandleCustomEvent;
     }
 
 
@@ -41,6 +47,7 @@ public class MinigameStartFinishUI : MonoBehaviour
     {
         MinigameInfo.OnCountdown -= HandleCountdown;
         MinigameInfo.OnRoundEnded -= HandleRoundEnded;
+        MinigameInfo.OnCustomEvent -= HandleCustomEvent;
     }
 
 
@@ -65,9 +72,26 @@ public class MinigameStartFinishUI : MonoBehaviour
 
     private void HandleRoundEnded(int round)
     {
+        // 出来事で出す設定のときは、ラウンドの終わりでは出さない
+        if (!string.IsNullOrEmpty(finishEventName)) return;
+
         bool isLastRound = round >= MinigameInfo.TotalRounds;
         if (!finishEveryRound && !isLastRound) return;
 
+        PlayFinish();
+    }
+
+
+    // ミニゲームから「フィニッシュを出して」の出来事が届いたとき(出すかどうかは送る側が決める)
+    private void HandleCustomEvent(string eventName, MinigameValue value, int slot)
+    {
+        if (string.IsNullOrEmpty(finishEventName) || eventName != finishEventName) return;
+        PlayFinish();
+    }
+
+
+    private void PlayFinish()
+    {
         // スタートが残っていたら消してから、フィニッシュを出す
         if(startEffect != null && startEffect.isActiveAndEnabled) startEffect.ResetState();
         if(finishEffect != null) finishEffect.Play();

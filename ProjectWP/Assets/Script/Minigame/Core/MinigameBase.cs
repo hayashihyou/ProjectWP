@@ -21,11 +21,15 @@ public abstract class MinigameBase : NetworkBehaviour
              "スタートのテクスチャが消えてから始めたいときは、演出の長さ + 余韻にする。0 = すぐ始める")]
     [SerializeField, Min(0f)] private float startSignalLeadSeconds = 0f;
 
+    [Tooltip("オン = 上の秒数を待つのは1ラウンド目だけ。2ラウンド目からは合図と同時にプレイを始める" +
+             "(「スタート」を1ラウンド目にしか出さないゲームで、2ラウンド目から待たせないようにする)")]
+    [SerializeField] private bool startSignalLeadOnlyFirstRound = false;
+
     [Header("準備確認")]
     [Tooltip("オン = 全員が決定ボタンで「準備OK」を押すまで、ゲームを始めない。表示はシーンに置いた ReadyUI プレハブ(MinigameReadyUI)が担当する")]
     [SerializeField] private bool requirePlayerReady = true;
 
-    [Tooltip("準備確認をいつ行うか。BeforeFirstCountdown = 最初のカウントダウンの直前(イントロの後) / BeforeIntro = シーンが明るくなってすぐ")]
+    [Tooltip("準備確認をいつ行うか。BeforeFirstCountdown = 最初のカウントダウンの直前(イントロの後) / BeforeIntro = シーンが明るくなってすぐ / AfterIntro = イントロの後、1ラウンド目の開始演出の前")]
     [ShowIf(nameof(requirePlayerReady))]
     [SerializeField] private MinigameReadyTiming readyTiming = MinigameReadyTiming.BeforeFirstCountdown;
 
@@ -109,10 +113,16 @@ public abstract class MinigameBase : NetworkBehaviour
     [SerializeField] private string valueUnit = "点";
 
     [Header("リセット")]
+    [Tooltip("オン = 次のラウンドの前に、キャラクターを初期位置に戻す。" +
+             "オフ = 位置を戻さず、暗くもせずに、その場から次のラウンドを続ける(撮影を何度も繰り返すゲームなど)")]
+    [SerializeField] private bool resetBetweenRounds = true;
+
     [Tooltip("次のラウンドの前に、キャラクターを初期位置に戻すときに使う。空欄ならシーンから自動で探す(見つからなければ位置は戻さない)")]
+    [ShowIf(nameof(resetBetweenRounds))]
     [SerializeField] private PlayerSpawnPoints spawnPoints;
 
-    [Tooltip("次のラウンドの前に位置を戻す間、全員の画面を暗くする。オフなら暗くせずにその場で戻す")]
+    [Tooltip("次のラウンドの前に位置を戻す間、全員の画面を暗くする。オフなら暗くせずにその場で戻す。" +
+             "最後のラウンドの後・リザルトの前に暗くするかも、この下の設定で決める(Reset Between Rounds がオフでも使える)")]
     [SerializeField] private bool fadeOnRoundReset = true;
 
     [Tooltip("最後のラウンドの後も、ゲーム終了演出の前に暗くして明るくする(暗い間にフェーズが GameEnd になる)")]
@@ -453,6 +463,12 @@ public abstract class MinigameBase : NetworkBehaviour
         ServerSetPhase(MinigamePhase.Intro);
         await OnServerIntroAsync(ct);
 
+        // 準備確認(イントロの後、1ラウンド目の開始演出の前に行う設定のとき)
+        if (readyTiming == MinigameReadyTiming.AfterIntro)
+        {
+            await ServerRunReadyCheckAsync(ct);
+        }
+
         for (int round = 1; round <= totalRounds; round++)
         {
             // 前のラウンドまでに抜けた人の枠を、このラウンドから CPU が引き継ぐ(設定がオンのとき)
@@ -494,13 +510,19 @@ public abstract class MinigameBase : NetworkBehaviour
                 await ServerRunWinnerCelebrationAsync(ct);
             }
 
-            if (round < totalRounds)
+            if (round < totalRounds && resetBetweenRounds)
             {
                 // 最後のラウンドでなければ、次のラウンドの準備をする(暗くする → 位置を戻す → 明るくする)
                 await ServerFadeOutAsync(ct);
                 ServerSetPhase(MinigamePhase.RoundReset);
                 ServerResetForNextRound(round + 1);
                 await ServerFadeInAsync(ct);
+            }
+            else if (round < totalRounds)
+            {
+                // ラウンドの間をリセットしない設定: 暗くせず、位置も戻さずに次のラウンドへ(担当者の準備だけ呼ぶ)
+                ServerSetPhase(MinigamePhase.RoundReset);
+                OnServerRoundReset(round + 1);
             }
             else if (fadeOnRoundReset && fadeAfterLastRound)
             {
@@ -900,7 +922,8 @@ public abstract class MinigameBase : NetworkBehaviour
         // スタートの合図
         CountdownRpc(0);
         // 「スタート！」の演出を見せてからプレイ(計測)を始める
-        if (startSignalLeadSeconds > 0f)
+        bool waitLead = !startSignalLeadOnlyFirstRound || currentRound.Value == 1;
+        if (startSignalLeadSeconds > 0f && waitLead)
         {
             await UniTask.Delay(TimeSpan.FromSeconds(startSignalLeadSeconds), cancellationToken: ct);
         }

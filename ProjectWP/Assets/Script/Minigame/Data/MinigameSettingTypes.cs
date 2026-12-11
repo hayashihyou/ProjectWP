@@ -50,5 +50,7 @@ public enum MinigameNextAction : byte
 public enum MinigameReadyTiming : byte
 {
     BeforeFirstCountdown,   // イントロと1ラウンド目の開始演出の後、最初のカウントダウンの直前(ルールや目標を見てから押せる)
-    BeforeIntro             // シーンが明るくなってすぐ(イントロの前)
+    BeforeIntro,            // シーンが明るくなってすぐ(イントロの前)
+    AfterIntro              // イントロの後、1ラウンド目の開始演出の前(演出 → 準備 → ラウンド表示 の順にしたいとき)
+                            // 後から足したので最後に置いている(途中に入れると、インスペクターに保存済みの値がずれるため)
 }
