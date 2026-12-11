@@ -5,6 +5,8 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 【テスト用】Play 中に、写真の写り方を画面のパネルで調整する。Tab で開け閉めする。
+/// ・開いている間は、撮影用カメラの映像を左上の小窓に出す(画面は俯瞰のまま)
+/// ・台1〜6 を切り替えて、台ごとに調整できる
 /// ・写真を表示している間に値を変えると、その場で撮り直して結果を見せる
 /// ・変えた値は設定アセットに入るので、Play を止めても残る
 /// ・「この設定を保存」で、気に入った値を別のアセットとして残し、あとから呼び出せる(保存はエディターだけ)
@@ -24,9 +26,14 @@ public class CameraCenterCameraPanel : MonoBehaviour
     private const string PresetFolder = PresetParentFolder + "/" + PresetFolderName;
     private const string PresetName = "カメラ設定";
 
+    // 撮影用カメラの映像を出す小窓の幅(画面の幅に対する割合)と、描く細かさ(px)
+    private const float PreviewScreenRatio = 0.36f;
+    private const int PreviewTextureWidth = 640;
+
     private static readonly string[] AspectLabels = { "16:9", "4:3", "1:1" };
 
     [SerializeField] private CameraCenterCameraApplier cameraApplier;
+    [SerializeField] private CameraCenterPhotographer photographer;
     [SerializeField] private CameraCenterPhotoTest photoTest;
     [SerializeField] private CameraCenterPhotoView photoView;
 
@@ -36,6 +43,8 @@ public class CameraCenterCameraPanel : MonoBehaviour
     private bool showGuide = true;
     private bool isChanged;
     private Vector2 scroll;
+    private RenderTexture previewTexture;
+    private string[] standLabels;
 
     // 保存した設定の一覧と、呼び出す直前の値(間違えて呼び出したときに戻す用)
     private readonly List<CameraCenterCameraSettings> presets = new List<CameraCenterCameraSettings>();
@@ -47,6 +56,7 @@ public class CameraCenterCameraPanel : MonoBehaviour
     // ボタンが押されたことの控え。描いている途中で一覧が変わらないように、実際の処理は LateUpdate でする
     private bool saveRequested;
     private CameraCenterCameraSettings loadRequested;
+    private int standRequested = -1;
 
     private float GuiScale
     {
@@ -55,8 +65,10 @@ public class CameraCenterCameraPanel : MonoBehaviour
 
     private void OnEnable()
     {
-        settings = cameraApplier.Settings;
-        settings.Changed += OnSettingsChanged;
+        BindSettings();
+        standLabels = new string[cameraApplier.StandCount];
+        for (int i = 0; i < standLabels.Length; i++) standLabels[i] = "台" + (i + 1);
+
         // 「戻」ボタン用に、初期値のままの設定を1つ作っておく
         defaults = ScriptableObject.CreateInstance<CameraCenterCameraSettings>();
         beforeLoad = ScriptableObject.CreateInstance<CameraCenterCameraSettings>();
@@ -65,9 +77,27 @@ public class CameraCenterCameraPanel : MonoBehaviour
 
     private void OnDisable()
     {
-        settings.Changed -= OnSettingsChanged;
+        UnbindSettings();
         Destroy(defaults);
         Destroy(beforeLoad);
+        ReleasePreview();
+    }
+
+    /// <summary>
+    /// 今の台の設定を、調整する相手にする。
+    /// </summary>
+    private void BindSettings()
+    {
+        settings = cameraApplier.Settings;
+        settings.Changed += OnSettingsChanged;
+    }
+
+    /// <summary>
+    /// 調整していた設定から離れる。離れる前に値をファイルに残す。
+    /// </summary>
+    private void UnbindSettings()
+    {
+        settings.Changed -= OnSettingsChanged;
 #if UNITY_EDITOR
         // 調整した値をファイルに書き込む(この設定アセットだけ)
         UnityEditor.EditorUtility.SetDirty(settings);
@@ -91,6 +121,29 @@ public class CameraCenterCameraPanel : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (standRequested >= 0)
+        {
+            photoTest.SelectStand(standRequested);
+            standRequested = -1;
+        }
+
+        // 台が切り替わったら、調整する相手もその台の設定にする
+        if (settings != cameraApplier.Settings)
+        {
+            UnbindSettings();
+            BindSettings();
+            hasBeforeLoad = false;
+        }
+
+        UpdateSettings();
+        if (isOpen && !photoTest.IsShowingPhoto) UpdatePreview();
+    }
+
+    /// <summary>
+    /// パネルで変えた値を反映する。
+    /// </summary>
+    private void UpdateSettings()
+    {
         if (saveRequested)
         {
             saveRequested = false;
@@ -107,17 +160,12 @@ public class CameraCenterCameraPanel : MonoBehaviour
             isChanged = false;
             cameraApplier.Apply();
             if (photoTest.IsShowingPhoto) photoTest.Retake();
-            return;
         }
-
-        // WASD で動かした位置も設定に残す
-        Vector3 position = cameraApplier.transform.position;
-        settings.groundPosition = new Vector2(position.x, position.z);
     }
 
     private void OnGUI()
     {
-        if (showGuide && !photoTest.IsShowingPhoto) DrawGuide();
+        if (isOpen && !photoTest.IsShowingPhoto && previewTexture != null) DrawPreview();
 
         Matrix4x4 previousMatrix = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(GuiScale, GuiScale, 1f));
@@ -146,6 +194,10 @@ public class CameraCenterCameraPanel : MonoBehaviour
         GUILayout.Label("カメラ設定");
         if (GUILayout.Button("閉じる", GUILayout.Width(60f))) isOpen = false;
         GUILayout.EndHorizontal();
+
+        // 調整する台を選ぶ
+        int stand = GUILayout.Toolbar(cameraApplier.StandIndex, standLabels);
+        if (stand != cameraApplier.StandIndex) standRequested = stand;
 
         GUILayout.BeginHorizontal();
         if (GUILayout.Button("この設定を保存")) saveRequested = true;
@@ -184,7 +236,7 @@ public class CameraCenterCameraPanel : MonoBehaviour
     /// </summary>
     private void DrawSettings()
     {
-        GUILayout.Label("■ 位置と向き(横と奥行きは WASD)");
+        GUILayout.Label("■ 位置と向き");
         DrawSlider("高さ", nameof(settings.height), "0.0");
         DrawSlider("上下の向き", nameof(settings.pitch), "0");
         DrawSlider("左右の向き", nameof(settings.yaw), "0");
@@ -196,6 +248,11 @@ public class CameraCenterCameraPanel : MonoBehaviour
         GUILayout.Label("■ ボケ");
         DrawSlider("ボケの強さ", nameof(settings.blurStrength), "0.00");
         DrawSlider("ピントの距離", nameof(settings.focusDistance), "0.0");
+
+        GUILayout.Label("■ 奥のぼかし(ボケの強さが 0 のとき)");
+        DrawSlider("ぼかしの強さ", nameof(settings.farBlurStrength), "0.00");
+        DrawSlider("ぼけ始める距離", nameof(settings.farBlurStart), "0");
+        DrawSlider("最大になる距離", nameof(settings.farBlurEnd), "0");
 
         GUILayout.Label("■ 色と明るさ");
         DrawSlider("明るさ", nameof(settings.exposure), "0.0");
@@ -212,7 +269,7 @@ public class CameraCenterCameraPanel : MonoBehaviour
             settings.NotifyChanged();
         }
         DrawSlider("横幅(px)", nameof(settings.photoWidth), "0");
-        showGuide = GUILayout.Toggle(showGuide, " 撮影前に、写る範囲と中心を線で出す");
+        showGuide = GUILayout.Toggle(showGuide, " 小窓に、中心の線を出す");
     }
 
     /// <summary>
@@ -309,26 +366,44 @@ public class CameraCenterCameraPanel : MonoBehaviour
     }
 
     /// <summary>
-    /// 撮影前の画面に、写真に写る範囲の枠と、中心の十字を出す(写真には写らない)。
+    /// 撮影用カメラの今の映像を、小窓用の RenderTexture に描く。
     /// </summary>
-    private void DrawGuide()
+    private void UpdatePreview()
     {
-        float height = Screen.height;
-        float width = height * settings.AspectRatio;
-        float left = (Screen.width - width) * 0.5f;
-        float centerX = Screen.width * 0.5f;
-        float centerY = height * 0.5f;
+        // 写真の縦横比が変わったら作り直す
+        int height = Mathf.RoundToInt(PreviewTextureWidth / settings.AspectRatio);
+        if (previewTexture != null && previewTexture.height != height) ReleasePreview();
+        if (previewTexture == null) previewTexture = new RenderTexture(PreviewTextureWidth, height, 24);
+
+        photographer.RenderPreview(previewTexture);
+    }
+
+    private void ReleasePreview()
+    {
+        if (previewTexture == null) return;
+        previewTexture.Release();
+        Destroy(previewTexture);
+        previewTexture = null;
+    }
+
+    /// <summary>
+    /// 撮影用カメラの映像を、左上の小窓に出す(写真には写らない)。
+    /// </summary>
+    private void DrawPreview()
+    {
+        float margin = PanelMargin * GuiScale;
+        float width = Screen.width * PreviewScreenRatio;
+        Rect rect = new Rect(margin, margin, width, width / settings.AspectRatio);
         Color lineColor = new Color(1f, 1f, 1f, 0.7f);
 
-        // 写る範囲の枠
-        DrawRect(new Rect(left, 0f, width, 2f), lineColor);
-        DrawRect(new Rect(left, height - 2f, width, 2f), lineColor);
-        DrawRect(new Rect(left, 0f, 2f, height), lineColor);
-        DrawRect(new Rect(left + width - 2f, 0f, 2f, height), lineColor);
+        // 白いふちと映像
+        DrawRect(new Rect(rect.x - 2f, rect.y - 2f, rect.width + 4f, rect.height + 4f), Color.white);
+        GUI.DrawTexture(rect, previewTexture, ScaleMode.StretchToFill, false);
+        if (!showGuide) return;
 
         // 中心の十字
-        DrawRect(new Rect(centerX - 20f, centerY - 1f, 40f, 2f), lineColor);
-        DrawRect(new Rect(centerX - 1f, centerY - 20f, 2f, 40f), lineColor);
+        DrawRect(new Rect(rect.center.x - 12f, rect.center.y - 1f, 24f, 2f), lineColor);
+        DrawRect(new Rect(rect.center.x - 1f, rect.center.y - 12f, 2f, 24f), lineColor);
     }
 
     private static void DrawRect(Rect rect, Color color)
