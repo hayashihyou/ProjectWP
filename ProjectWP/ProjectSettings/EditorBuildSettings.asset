@@ -32,5 +32,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/MG_Butsukekko.unity
     guid: 6d43809f7530a7141a7801e5bc706691
+  - enabled: 1
+    path: Assets/Scenes/MG_CameraCenter.unity
+    guid: 1bed6e7dd0a6dca4a8a78cc5df760fc9
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

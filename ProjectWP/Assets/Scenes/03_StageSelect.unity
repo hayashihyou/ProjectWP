@@ -1837,6 +1837,14 @@ PrefabInstance:
       value: "\u30AB\u30E1\u30E9\u306E{\u4E2D\u5FC3|\u3061\u3085\u3046\u3057\u3093}\u306B{\u5199|\u3046\u3064}\u308C"
       objectReference: {fileID: 0}
     - target: {fileID: 6480715266510651035, guid: a9ab0aa8b85637e42acfba8fa241ac37, type: 3}
+      propertyPath: isAvailable
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6480715266510651035, guid: a9ab0aa8b85637e42acfba8fa241ac37, type: 3}
+      propertyPath: minigameType
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 6480715266510651035, guid: a9ab0aa8b85637e42acfba8fa241ac37, type: 3}
       propertyPath: minigameSelectManager
       value: 
       objectReference: {fileID: 294840370}
