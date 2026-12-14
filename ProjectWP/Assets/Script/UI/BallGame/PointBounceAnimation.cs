@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using TMPro;
 using UnityEngine;
 #if ENABLE_INPUT_SYSTEM && !ENABLE_LEGACY_INPUT_MANAGER
@@ -69,6 +70,20 @@ public class PointBounceAnimation : MonoBehaviour
     [Tooltip("フェードアウトの時間。長めがおすすめ")]
     public float fadeOutDuration = 0.6f;
 
+    [Header("合計ポイントに加算")]
+    [Tooltip("ON にすると、ポイント獲得に連動して合計ポイントがそのまま増える（飛んでいく動きは無し）。増えるときは、上のバウンドと同じ動きで合計ポイントが跳ねる")]
+    public bool addToTotal = false;
+    [Tooltip("合計ポイントの TMP。再生のたびに、ここの数字に獲得ポイントを足す")]
+    public TMP_Text totalScoreText;
+    [Tooltip("跳ねさせる対象。未設定なら合計ポイントの TMP 自体。枠ごと跳ねさせたいときは枠の RectTransform を指定")]
+    public RectTransform totalBounceTarget;
+    [Tooltip("合計ポイントの表示形式。\"00\" なら 05 のように2桁表示")]
+    public string totalFormat = "00";
+    [Tooltip("獲得ポイントが出てから、合計に加算するまでの待ち時間（秒）。0 なら同時")]
+    public float totalAddDelay = 0f;
+    [Tooltip("合計ポイントが跳ねる高さの倍率（1 = 獲得ポイントのバウンドと同じ高さ）")]
+    public float totalBounceHeightScale = 1f;
+
     [Header("その他")]
     public bool playOnStart = false;
     [Tooltip("【ゲーム用】ゲーム起動時に Points Source Text をアルファ0（透明）にする。アニメーションのフェードインで初めて見えるようにするため")]
@@ -79,8 +94,24 @@ public class PointBounceAnimation : MonoBehaviour
     private bool _playing;
     private Color _sourceColor = Color.white; // Points Source Text の元の色（アルファ0にする前の値）
 
+    // 合計ポイントへの加算用
+    private Coroutine _totalRoutine;
+    private Vector2 _totalBasePos;
+    private int _pendingAdd;
+    private bool _hasPending;
+
+    private RectTransform GetTotalBounceTarget()
+    {
+        if (totalBounceTarget != null) return totalBounceTarget;
+        return totalScoreText != null ? totalScoreText.rectTransform : null;
+    }
+
     private void Awake()
     {
+        // 跳ねさせる対象の元の位置を覚えておく（跳ねたあと、必ずここに戻す）
+        var bounceTarget = GetTotalBounceTarget();
+        if (bounceTarget != null) _totalBasePos = bounceTarget.anchoredPosition;
+
         if (mode != PopupSourceMode.Game || pointsSourceText == null) return;
 
         // 見た目コピー用に、アルファ0にする前の色を保存しておく
@@ -154,6 +185,79 @@ public class PointBounceAnimation : MonoBehaviour
         _timer = 0f;
         _playing = true;
         ApplyAnimation(); // 初期状態（見えない）を即反映
+
+        // 合計ポイントに加算（飛ばさず、そのまま増える）
+        if (addToTotal && totalScoreText != null)
+        {
+            FinishTotalNow(); // 前の加算が途中なら、先に確定させる
+            _pendingAdd = value;
+            _hasPending = true;
+            _totalRoutine = StartCoroutine(AddToTotalRoutine(value));
+        }
+        else if (addToTotal)
+        {
+            Debug.LogWarning("[PointBounceAnimation] 合計ポイントへの加算が ON ですが Total Score Text が未設定です。", this);
+        }
+    }
+
+    /// <summary>実行中の加算があれば、最終の数字・元の位置にして終わらせる</summary>
+    private void FinishTotalNow()
+    {
+        if (_totalRoutine != null)
+        {
+            StopCoroutine(_totalRoutine);
+            _totalRoutine = null;
+        }
+
+        if (_hasPending && totalScoreText != null)
+        {
+            // まだ足していなかった分も、ここで必ず足す
+            int current = ParseInt(totalScoreText.text);
+            totalScoreText.text = (current + _pendingAdd).ToString(totalFormat);
+        }
+        _pendingAdd = 0;
+        _hasPending = false;
+
+        var target = GetTotalBounceTarget();
+        if (target != null) target.anchoredPosition = _totalBasePos;
+    }
+
+    /// <summary>待ち時間のあと、合計に加算して、獲得ポイントと同じバウンドで跳ねる</summary>
+    private IEnumerator AddToTotalRoutine(int value)
+    {
+        if (totalAddDelay > 0f) yield return new WaitForSeconds(totalAddDelay);
+
+        // 現在の表示を読み取って足す（ゲーム側で合計が変わっていても、ずれない）
+        int current = ParseInt(totalScoreText.text);
+        totalScoreText.text = (current + value).ToString(totalFormat);
+        _pendingAdd = 0;
+        _hasPending = false;
+
+        // 獲得ポイントと同じ「上に上がって下がる」バウンド
+        var target = GetTotalBounceTarget();
+        float duration = GetMotionDuration();
+        float t = 0f;
+        while (t < duration)
+        {
+            t += Time.deltaTime;
+            float y = EvaluateBounce(t) * totalBounceHeightScale;
+            if (target != null) target.anchoredPosition = _totalBasePos + new Vector2(0f, y);
+            yield return null;
+        }
+
+        if (target != null) target.anchoredPosition = _totalBasePos;
+        _totalRoutine = null;
+    }
+
+    private static int ParseInt(string s)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (char c in s)
+        {
+            if (char.IsDigit(c) || c == '-') sb.Append(c);
+            else if (c >= '０' && c <= '９') sb.Append((char)('0' + (c - '０')));
+        }
+        return int.TryParse(sb.ToString(), out int v) ? v : 0;
     }
 
     private bool TryGetCurrentPoints(out int value)
@@ -485,6 +589,13 @@ public class PointBounceAnimationInspector : Editor
                     EditorGUILayout.PropertyField(prop, true);
                 continue;
             }
+
+            // 合計ポイントへの加算が OFF のときは、関連する項目を隠す
+            bool addTotal = serializedObject.FindProperty("addToTotal").boolValue;
+            if (!addTotal && (prop.name == "totalScoreText" || prop.name == "totalBounceTarget" ||
+                              prop.name == "totalFormat" || prop.name == "totalAddDelay" ||
+                              prop.name == "totalBounceHeightScale"))
+                continue;
 
             if (prop.name == "points" && isGame) continue;
             if (prop.name == "pointsSourceText" && !isGame) continue;
