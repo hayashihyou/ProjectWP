@@ -14,6 +14,16 @@ public class CameraCenterPhotographer : MonoBehaviour
     [Tooltip("写真には写さないもの(カメラの台など)。撮るときだけ見えなくする。子もまとめて消える")]
     [SerializeField] private List<GameObject> hiddenInPhoto = new List<GameObject>();
 
+    [Header("写真のフラッシュ")]
+    [Tooltip("写真を撮る瞬間だけつける、カメラの向きに照らすライト(PhotoCamera の子)。プレイヤーの顔を明るくする。ふだんは消しておく")]
+    [SerializeField] private Light photoFlash;
+
+    [Tooltip("太陽がカメラの後ろにある(順光の)ときの強さ。もともと顔に日が当たっているので弱くする")]
+    [SerializeField, Min(0f)] private float frontLitIntensity = 0.1f;
+
+    [Tooltip("太陽がカメラの正面にある(逆光の)ときの強さ。顔が影になるので強くする")]
+    [SerializeField, Min(0f)] private float backLitIntensity = 0.8f;
+
     private CameraCenterCameraApplier cameraApplier;
     private readonly List<Renderer> hiddenRenderers = new List<Renderer>();
 
@@ -69,6 +79,7 @@ public class CameraCenterPhotographer : MonoBehaviour
     {
         cameraApplier.SetEffectsActive(true);
         SetHiddenVisible(false);
+        SetPhotoFlash(true);
 
         // URP では RenderRequest でカメラの映像を RenderTexture に描く。
         // SingleCameraRequest だと Volume(ボケや色)が更新されず、1回前の効果で写ってしまうので StandardRequest を使う
@@ -87,8 +98,29 @@ public class CameraCenterPhotographer : MonoBehaviour
             photoCamera.targetTexture = previousTarget;
         }
 
+        SetPhotoFlash(false);
         SetHiddenVisible(true);
         cameraApplier.SetEffectsActive(false);
+    }
+
+    /// <summary>
+    /// 写真のフラッシュをつける・消す。どの台から撮っても顔の明るさがそろうように、逆光のときほど強く光らせる。
+    /// </summary>
+    private void SetPhotoFlash(bool isOn)
+    {
+        if (photoFlash == null) return;
+        photoFlash.enabled = isOn;
+        if (!isOn) return;
+
+        // 太陽の光とカメラの向きを、上から見た向きで比べる(1 = 同じ向き = 順光、-1 = 向かい合わせ = 逆光)
+        float facing = -1f;
+        if (RenderSettings.sun != null)
+        {
+            Vector3 sunDirection = Vector3.ProjectOnPlane(RenderSettings.sun.transform.forward, Vector3.up).normalized;
+            Vector3 cameraDirection = Vector3.ProjectOnPlane(photoCamera.transform.forward, Vector3.up).normalized;
+            facing = Vector3.Dot(sunDirection, cameraDirection);
+        }
+        photoFlash.intensity = Mathf.Lerp(backLitIntensity, frontLitIntensity, (facing + 1f) * 0.5f);
     }
 
     /// <summary>

@@ -12,17 +12,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 96d1b08cc684411439500db701bc7b9f, type: 3}
   m_Name: CameraStandSettings_4
   m_EditorClassIdentifier: Assembly-CSharp::CameraCenterCameraSettings
-  groundPosition: {x: -0, y: 11}
-  height: 1.4
-  pitch: 4
+  groundPosition: {x: -0, y: 16}
+  height: 1.8
+  pitch: -0.3
   yaw: 180
   roll: 0
-  fieldOfView: 58
+  fieldOfView: 24.5
   blurStrength: 0
   focusDistance: 5.5
   farBlurStrength: 1
-  farBlurStart: 24
-  farBlurEnd: 55
+  farBlurStart: 29
+  farBlurEnd: 60
   exposure: 0
   contrast: 40.90908
   saturation: 25.757574

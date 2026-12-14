@@ -22,6 +22,9 @@ public class CameraCenterPhotoView : MonoBehaviour
     [Tooltip("フラッシュが消えるまでの秒数")]
     [SerializeField] private float flashDuration = 0.3f;
 
+    [Tooltip("シャッターから、画面が白くなるまでの秒数。先にカメラマンのフラッシュが光るのを見せる")]
+    [SerializeField] private float flashDelay = 0.12f;
+
     private float flashTimer;
 
     private void Awake()
@@ -36,7 +39,8 @@ public class CameraCenterPhotoView : MonoBehaviour
         if (flashTimer > 0f)
         {
             flashTimer -= Time.deltaTime;
-            SetFlashAlpha(Mathf.Clamp01(flashTimer / flashDuration));
+            // flashDuration より長く残っている間は、まだ白くする前(flashDelay の分)
+            SetFlashAlpha(flashTimer > flashDuration ? 0f : Mathf.Clamp01(flashTimer / flashDuration));
         }
     }
 
@@ -58,8 +62,7 @@ public class CameraCenterPhotoView : MonoBehaviour
     /// </summary>
     public void PlayFlash()
     {
-        flashTimer = flashDuration;
-        SetFlashAlpha(1f);
+        flashTimer = flashDuration + flashDelay;
     }
 
     /// <summary>
