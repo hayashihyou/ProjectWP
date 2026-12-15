@@ -71,6 +71,14 @@ public class ServerListUI : MonoBehaviour
     // 対応するLobbyが見つかっていればそれを、無ければnullを入れる。
     private readonly Lobby[] cachedLobbies = new Lobby[3];
 
+    // タイトルからもう進んだか(キーとタッチが同時に来ても、進む処理は1回だけにする)
+    private bool titleInputDone;
+
+    // タイトル中にタッチを見張っているか / タッチした位置(歯車の上か)を調べている最中か / 直前に触っていたか
+    private bool watchingTitleTouch;
+    private bool titleTouchChecking;
+    private bool titleTouchWasPressed;
+
     private void Awake()
     {
         // 「Start」ボタンはクリックでも押せるようにしておく(マウス操作用)。
@@ -105,11 +113,80 @@ public class ServerListUI : MonoBehaviour
 
         // 「何かボタン(キーボード/マウス/ゲームパッド)を押したら次に進む」を1回だけ待つ。
         // ここで押されたデバイスを、この端末の操作デバイスとして記録しておく。
+        titleInputDone = false;
         InputSystem.onAnyButtonPress.CallOnce(OnAnyButtonPressedOnTitle);
+
+        // タッチは onAnyButtonPress には届かない(Input System がタッチを「ボタンを押した」と数えない)ので、
+        // スマホ用に別で見張って、画面のどこかを触ったら進むようにする
+        StartWatchingTitleTouch();
+    }
+
+    private void OnDestroy()
+    {
+        StopWatchingTitleTouch();
+    }
+
+    // ==================== タイトルでのタッチ(スマホ対応) ====================
+    // このスクリプトはタイトル中は非表示の ConnectionPanel に付いていて Update が動かないので、
+    // Input System の更新のたびに呼ばれる onAfterUpdate でタッチを見る
+
+    private void StartWatchingTitleTouch()
+    {
+        titleTouchChecking = false;
+        titleTouchWasPressed = Touchscreen.current != null && Touchscreen.current.primaryTouch.press.isPressed;
+        if (watchingTitleTouch) return;
+        watchingTitleTouch = true;
+        InputSystem.onAfterUpdate += PollTitleTouch;
+    }
+
+    private void StopWatchingTitleTouch()
+    {
+        if (!watchingTitleTouch) return;
+        watchingTitleTouch = false;
+        InputSystem.onAfterUpdate -= PollTitleTouch;
+    }
+
+    private void PollTitleTouch()
+    {
+        if (this == null) { InputSystem.onAfterUpdate -= PollTitleTouch; return; } // シーンごと消えた
+
+        Touchscreen touchscreen = Touchscreen.current;
+        if (touchscreen == null) return;
+
+        // 触り始めた瞬間だけを拾う(触りっぱなしで何度も反応しないように)
+        bool pressed = touchscreen.primaryTouch.press.isPressed;
+        bool began = pressed && !titleTouchWasPressed;
+        titleTouchWasPressed = pressed;
+        if (!began) return;
+
+        if (titleInputDone || titleTouchChecking) return;
+
+        // ロゴの演出中(まだ「はじめる」が出ていない)・設定画面を開いている間は進まない
+        if (startTextBlink != null && !startTextBlink.IsPlaying) return;
+        if (IsAnySettingsOpen) return;
+
+        titleTouchChecking = true;
+        ProceedIfTouchNotOnGearButton(touchscreen);
+    }
+
+    // 1フレーム待ってから、触った位置が歯車の上でなければ「はじめる」に進む(マウスのときと同じ考え方)
+    private async void ProceedIfTouchNotOnGearButton(Touchscreen touchscreen)
+    {
+        await Task.Yield();
+        if (this == null) { return; }
+        titleTouchChecking = false;
+
+        if (titleInputDone) return;
+        if (IsAnySettingsOpen || IsOverGearButton(touchscreen.primaryTouch.position.ReadValue())) return; // 歯車を押しただけ
+
+        ProceedFromTitle(touchscreen.primaryTouch.press);
     }
 
     private void OnAnyButtonPressedOnTitle(InputControl control)
     {
+        // タッチなどでもう進んだ後なら何もしない(待ち直しもしない)
+        if (titleInputDone) return;
+
         // ロゴの演出中(まだ「はじめる」が出ていない)に押されたときは進まず、もう一度待ち直す
         if (startTextBlink != null && !startTextBlink.IsPlaying)
         {
@@ -176,6 +253,11 @@ public class ServerListUI : MonoBehaviour
     // タイトルから「はじめる」に進む(押したデバイスの記録 → 決定音 → 「はじめる」を消す)
     private void ProceedFromTitle(InputControl control)
     {
+        // 進むのは1回だけ(キーとタッチが重なっても、決定音が2回鳴ったりしないように)
+        if (titleInputDone) return;
+        titleInputDone = true;
+        StopWatchingTitleTouch();
+
         if (LocalInputDeviceService.Instance != null)
         {
             LocalInputDeviceService.Instance.SetChosenDevice(control.device);
