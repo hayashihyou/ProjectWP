@@ -16,7 +16,7 @@ using Unity.Netcode;
 ///
 /// 【殴られた側】
 /// ・全員の画面で怯みアニメーション(Hit)を再生する
-/// ・殴った人の方を向き、ノックバック(後ろへ少し下がる)と操作不能になる。これはそのキャラクターを操作している本人のPCだけで行う
+/// ・ノックバック(殴られた方向へ少し下がる)と操作不能になる(向きは変えない)。これはそのキャラクターを操作している本人のPCだけで行う
 ///   (位置は所有者主導の NetworkTransform で他の人へ届くため)
 ///
 /// アニメーションは ChibiCharacter_Controler の UpperBody_Action レイヤー。
@@ -147,7 +147,11 @@ public class PlayerPunch : NetworkBehaviour
     private bool WasPunchPressedThisFrame()
     {
         InputAction action = playerInput.actions != null ? playerInput.actions.FindAction(PunchActionName) : null;
-        return action != null && action.WasPressedThisFrame();
+        bool pressed = action != null && action.WasPressedThisFrame();
+
+        // スマホの画面の「パンチ」ボタン(MobileTouchControls)。押されていなくても必ず読んで、古い押下を残さない
+        bool touched = TouchInput.ConsumeAction();
+        return pressed || touched;
     }
 
     private bool IsStunned()
@@ -243,9 +247,7 @@ public class PlayerPunch : NetworkBehaviour
         if (direction.sqrMagnitude < 0.0001f) direction = -transform.forward;
         direction.Normalize();
 
-        // 殴った人の方を向いて怯む(direction は殴った人から自分へ向かう向きなので、その逆を向く)。
-        // 向きは NetworkTransform で他の人の画面にも届く
-        transform.rotation = Quaternion.LookRotation(-direction, Vector3.up);
+        // 向きは変えない(殴られても今の向きのまま、殴られた方向へ下がるだけ)
 
         // 速さを時間とともに 0 まで落とすので、最初の速さは「距離 × 2 ÷ 時間」にすると、ちょうど knockbackDistance 下がる
         float duration = Mathf.Max(0.01f, knockbackDuration);
