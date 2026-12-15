@@ -82,7 +82,14 @@ public class PlayerMovement : MonoBehaviour
             return;
         }
 
-        moveInput = isMovementLocked ? Vector2.zero : moveAction.ReadValue<Vector2>();
+        moveInput = moveAction.ReadValue<Vector2>();
+
+        // スマホの画面スティック(MobileTouchControls)。キーボード/ゲームパッドより大きく傾いている方を使う
+        Vector2 touchMove = TouchInput.Move;
+        if (touchMove.sqrMagnitude > moveInput.sqrMagnitude)
+        {
+            moveInput = touchMove;
+        }
     }
 
     public void SetMovementLocked(bool locked)

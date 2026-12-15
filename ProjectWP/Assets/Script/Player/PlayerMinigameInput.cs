@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 
@@ -67,19 +67,29 @@ public class PlayerMinigameInput : MonoBehaviour
         switch(type)
         {
             case MinigameType.TometeJust:
-               if(WasPressedThisFrame(ConfirmActionName))
+                // 決定ボタン、またはスマホの「ストップ」ボタン
+                if(IsActionPressed())
                 {
                     MinigameInfo.SendAction(StopwatchAction);
                 }
                 break;
             case MinigameType.Butsukekko:
-                // 決定ボタンで投げる。持っているか・投げて良いかはサーバーが判定する
-                if(WasPressedThisFrame(ConfirmActionName))
+                // 決定ボタン、またはスマホの「なげる」ボタンで投げる。持っているか・投げて良いかはサーバーが判定する
+                if(IsActionPressed())
                 {
                     MinigameInfo.SendAction(ButsukekkoMinigame.ThrowActionName);
                 }
                 break;
         }
+    }
+
+    // 決定ボタン(キーボード/ゲームパッド)か、スマホの画面のアクションボタンが押されたか。
+    // 両方の入力を必ず読む(読まなかったタッチの押下が残らないように)
+    private bool IsActionPressed()
+    {
+        bool pressed = WasPressedThisFrame(ConfirmActionName);
+        bool touched = TouchInput.ConsumeAction();
+        return pressed || touched;
     }
 
     // ミニゲームごとの操作ルール(移動できるか等)

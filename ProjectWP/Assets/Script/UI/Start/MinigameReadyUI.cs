@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -78,6 +78,16 @@ public class MinigameReadyUI : MonoBehaviour
     [Tooltip("誰かが準備OKになったときに鳴らす音(SoundLibrary のID)。空欄なら鳴らさない")]
     [SerializeField] private string readySoundId = "Common_Ready";
 
+    [Header("タッチで準備OK(スマホ対応)")]
+    [Tooltip("自分のボタンをタッチ(クリック)したら準備OKを送るか")]
+    [SerializeField] private bool tapToReady = true;
+
+    [Tooltip("ボタンの見た目より、どれだけ広く当たりにするか(Canvas の基準の大きさで。指はマウスより大雑把なので広めに)")]
+    [SerializeField, Min(0f)] private float tapPadding = 60f;
+
+    [Tooltip("オンにすると、タッチ端末では画面のどこを触っても準備OKにする(ボタンが小さくて押しにくいとき用)")]
+    [SerializeField] private bool tapAnywhereOnTouchDevice = false;
+
 
     // 参加者の端末では、フェーズの合図(イベント)が値(MinigameInfo.Phase)より先に届く。
     // 表示してからこの秒数の間は、値がまだ前のフェーズのままでも消さない
@@ -90,6 +100,8 @@ public class MinigameReadyUI : MonoBehaviour
     private bool pendingHide; // 消し始める時刻(サーバー時刻)を待っている
     private readonly List<int> visibleSlots = new List<int>();
     private float nextPlayerSearchTime;
+    private bool readyTapSent; // タッチで準備OKを送ったか(同期が届くまでに何度も送らないように)
+    private readonly List<Vector2> taps = new List<Vector2>();
 
 
     private void Awake()
@@ -141,6 +153,9 @@ public class MinigameReadyUI : MonoBehaviour
         }
 
         if (!shown || hiding) return;
+
+        // 自分のボタンをタッチしたら準備OKを送る(スマホ対応)
+        HandleTapToReady();
 
         // イベントを取りこぼしても(後から読み込まれた・通信の順番がずれた)、同期された状態に合わせる
         RefreshPanels(true);
@@ -206,6 +221,63 @@ public class MinigameReadyUI : MonoBehaviour
         hiding = false;
     }
 
+    // ==================== タッチで準備OK ====================
+
+    private void HandleTapToReady()
+    {
+        if (!tapToReady || readyTapSent) return;
+        if (GameInputLock.IsLocked) return; // 設定画面などを開いている
+        if (!MinigameInfo.CanSendReady || MinigameInfo.IsLocalPlayerReady) return;
+
+        TouchInput.GetTapsThisFrame(taps);
+        if (taps.Count == 0) return;
+
+        if (!MinigameInfo.TryGetLocalPlayer(out MinigamePlayerState me)) return;
+
+        bool hit = tapAnywhereOnTouchDevice && TouchInput.IsTouchDevice;
+        if (!hit && me.SlotIndex >= 0 && me.SlotIndex < panels.Length && panels[me.SlotIndex] != null)
+        {
+            PlayerPanel panel = panels[me.SlotIndex];
+            foreach (Vector2 tap in taps)
+            {
+                if (IsTapOnPanel(panel, tap)) { hit = true; break; }
+            }
+        }
+
+        if (!hit) return;
+
+        readyTapSent = true;
+        MinigameInfo.SendReady();
+    }
+
+    // タッチした位置が、その人のボタン(少し広げた範囲)の中か
+    private bool IsTapOnPanel(PlayerPanel panel, Vector2 screenPosition)
+    {
+        RectTransform rect = panel.content;
+        if (rect == null && panel.root != null) rect = panel.root.transform as RectTransform;
+        if (rect == null || !rect.gameObject.activeInHierarchy) return false;
+
+        Canvas canvas = rect.GetComponentInParent<Canvas>();
+        Camera uiCamera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+
+        Vector2 local;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, screenPosition, uiCamera, out local)) return false;
+
+        // ボタンが拡大縮小されていても同じ広さになるよう、余白はスケールで割っておく
+        Vector3 scale = rect.lossyScale;
+        float canvasScale = canvas != null ? canvas.transform.lossyScale.x : 1f;
+        float padX = scale.x != 0f ? tapPadding * canvasScale / Mathf.Abs(scale.x) : tapPadding;
+        float padY = scale.y != 0f ? tapPadding * canvasScale / Mathf.Abs(scale.y) : tapPadding;
+
+        // ボタンの親(content)は大きさ 0 で、見た目(buttonBack など)は子にあるので、子も含めた範囲を当たりにする
+        Bounds bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(rect);
+        Rect area = new Rect(bounds.min.x, bounds.min.y, bounds.size.x, bounds.size.y);
+        area.xMin -= padX; area.xMax += padX;
+        area.yMin -= padY; area.yMax += padY;
+        return area.Contains(local);
+    }
+
+
 
     // ==================== 表示 ====================
 
@@ -215,6 +287,7 @@ public class MinigameReadyUI : MonoBehaviour
         shown = true;
         hiding = false;
         shownTime = Time.unscaledTime;
+        readyTapSent = false;
 
         if (canvasRoot != null) canvasRoot.SetActive(true);
 
