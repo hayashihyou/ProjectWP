@@ -4,7 +4,7 @@ using Cysharp.Threading.Tasks;
 using UnityEngine;
 
 /// <summary>
-/// カメラの中心に写れ！ : 撮影の瞬間に、写真の中心に近く写った人ほど点が入る。全5ラウンドの合計で勝ち負けを決める。
+/// カメラの中心に写れ！ : 撮影の瞬間に、写真の中心に大きく・隠れずに写った人ほど点が入る。全5ラウンドの合計で勝ち負けを決める。
 ///
 /// 流れ(インスペクターの「流れ」「演出」「ラウンド」「リセット」の設定と合わせて動く)
 ///   演出(イントロ) → 準備(ReadyTiming = AfterIntro) → スタート(1ラウンド目だけ) →
@@ -16,7 +16,8 @@ using UnityEngine;
 ///   (シーンの MinigameStartFinish の Finish Event Name を「フィニッシュ」にして、ラウンドの終わりでは出さないようにしておく)
 ///
 /// 写真は各端末が「撮影」の出来事を受け取った瞬間に自分で撮る(CameraCenterRoundView)。
-/// 採点はサーバーが同じ瞬間に撮った採点用のデータ(画像なし)で行う。
+/// 採点はサーバーが同じ瞬間に撮った採点用のデータ(色分け画像つき)で行う(CameraCenterScorer)。
+/// 開発中は、採点の中身を「採点レポート」(CameraCenterScoreReport)に書き出して、ブラウザで見比べられる。
 /// </summary>
 public class CameraCenterMinigame : MinigameBase
 {
@@ -46,9 +47,17 @@ public class CameraCenterMinigame : MinigameBase
     [Tooltip("得点を出してから、次のラウンドへ進む(暗くなる)までの間")]
     [SerializeField, Min(0f)] private float afterScoreSeconds = 2.5f;
 
-    [Header("得点(仮)")]
-    [Tooltip("写真に写った人を「中心に近い順」に並べたときの点数。1番近い人 = 先頭。写っていない人は 0点")]
-    [SerializeField] private int[] centerRankScores = { 3, 2, 1, 0 };
+    [Header("得点")]
+    [Tooltip("採点のやり方と、その細かい数値")]
+    [SerializeField] private CameraCenterScoreSettings scoreSettings = new CameraCenterScoreSettings();
+
+    [Header("採点レポート(調整用)")]
+    [Tooltip("オンにすると、ラウンドごとに写真と採点の中身をプロジェクトの CameraCenterReports フォルダに書き出す" +
+             "(エディターと Development Build のときだけ)。report.html をブラウザで開いて見る")]
+    [SerializeField] private bool saveScoreReport = true;
+
+    [Tooltip("採点レポートの見た目(CameraCenterScoreReport.html)")]
+    [SerializeField] private TextAsset scoreReportViewer;
 
     // 入力・UI・演出の担当と名前をそろえる(1文字でも違うと届かない)
     // 他のスクリプトからは CameraCenterMinigame.ShutterEventName のように使うと打ち間違いがない
@@ -65,6 +74,12 @@ public class CameraCenterMinigame : MinigameBase
 
     // 今のラウンドで撮影する台(サーバーだけが使う)
     private int currentStand;
+
+    // 採点レポートで、今回のプレイをまとめる名前(遊び始めた日時)
+    private readonly string reportSessionName = System.DateTime.Now.ToString("yyyyMMdd_HHmmss");
+
+    // 採点レポートを書き出すか(開発中だけ)
+    private bool ShouldSaveReport => saveScoreReport && Debug.isDebugBuild;
 
     public override MinigameType Type => MinigameType.CameraCenter;
 
@@ -122,8 +137,9 @@ public class CameraCenterMinigame : MinigameBase
         // キャラクターが止まるのを待ってから、シャッターを切る
         await ServerWaitSecondsAsync(shutterDelaySeconds, ct);
 
-        // 採点用のデータを撮る(画像は各端末が「撮影」の出来事を受けて自分で撮る)
-        CameraCenterPhoto photo = photographer.TakePhoto(false);
+        // 採点用のデータ(色分け画像つき)を撮る(見せる画像は各端末が「撮影」の出来事を受けて自分で撮る)
+        // 採点レポートを書き出すときだけ、レポートに載せる画像もここで撮る
+        CameraCenterPhoto photo = photographer.TakePhoto(ShouldSaveReport, true);
         ServerSendEvent(ShutterEventName, currentStand);
 
         // 写真を画面全体に出す
@@ -132,7 +148,8 @@ public class CameraCenterMinigame : MinigameBase
 
         // 写真を見せてから、得点を出す
         await ServerWaitSecondsAsync(scoreDelaySeconds, ct);
-        ServerGiveScores(photo);
+        ServerGiveScores(photo, round);
+        photo.Dispose();
 
         await ServerWaitSecondsAsync(afterScoreSeconds, ct);
 
@@ -147,25 +164,23 @@ public class CameraCenterMinigame : MinigameBase
         }
     }
 
-    // 写真のデータから、このラウンドの得点を決めて加える
-    // (仮の採点 : 写真に写った人を中心に近い順に並べ、centerRankScores の点数を入れる)
-    private void ServerGiveScores(CameraCenterPhoto photo)
+    // 写真のデータから、このラウンドの得点を決めて加える(採点の中身は CameraCenterScorer)
+    private void ServerGiveScores(CameraCenterPhoto photo, int round)
     {
-        // 写った人だけを、中心に近い順に並べる
-        List<CameraCenterPhoto.Subject> inFrame = new List<CameraCenterPhoto.Subject>();
-        foreach (CameraCenterPhoto.Subject subject in photo.Subjects)
-        {
-            if (subject.IsInFrame) { inFrame.Add(subject); }
-        }
-        inFrame.Sort((a, b) => a.DistanceFromCenter.CompareTo(b.DistanceFromCenter));
+        List<CameraCenterScorer.Result> results = CameraCenterScorer.Evaluate(photo, scoreSettings);
 
         // 枠番号ごとの点数(写っていない人は 0点)
         Dictionary<int, int> scores = new Dictionary<int, int>();
-        for (int i = 0; i < inFrame.Count; i++)
+        foreach (CameraCenterScorer.Result result in results)
         {
-            int score = i < centerRankScores.Length ? centerRankScores[i] : 0;
-            scores[inFrame[i].SlotIndex] = score;
-            Debug.Log($"[CameraCenter] {inFrame[i].SlotIndex + 1}P : 中心から {inFrame[i].DistanceFromCenter:0.00} → +{score}点");
+            scores[result.slot] = result.points;
+            Debug.Log($"[CameraCenter] {result.slot + 1}P : 中心{result.centerScore:0.00} × 見えている{result.visibleRatio:0.00}" +
+                      $" × 近さ{result.nearness:0.00} × 前ライン{result.frontBonus:0.00} = {result.planBScore:0.000} / 案A {result.planAScore:0.0} → +{result.points}点");
+        }
+
+        if (ShouldSaveReport)
+        {
+            CameraCenterScoreReport.Save(reportSessionName, round, currentStand, photo, results, scoreSettings, scoreReportViewer);
         }
 
         // 全員に、このラウンドの点数を知らせる(0点の人にも「+0」を出せるように)
