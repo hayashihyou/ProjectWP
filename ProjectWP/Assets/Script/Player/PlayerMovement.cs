@@ -1,4 +1,4 @@
-﻿using Unity.VisualScripting;
+using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -27,6 +27,7 @@ public class PlayerMovement : MonoBehaviour
     private Vector2 moveInput; // 入力された移動方向
     private float verticalVelocity; // 重力によって落ちていく速さ
     private bool isMovementLocked; // 移動をロックするかどうか
+    private float stunEndTime; // 怯み(殴られた)が終わる時刻。それまでは入力を受け付けない
 
     private static readonly int RunningHash = Animator.StringToHash("IsRunning"); // アニメーションのSpeedパラメータのハッシュ値
 
@@ -75,7 +76,7 @@ public class PlayerMovement : MonoBehaviour
     // 現在の入力を取得する
     private void ReadInput()
     {
-        if(isMovementLocked)
+        if(isMovementLocked || IsStunned)
         {
             moveInput = Vector2.zero;
             return;
@@ -87,6 +88,18 @@ public class PlayerMovement : MonoBehaviour
     public void SetMovementLocked(bool locked)
     {
         isMovementLocked = locked;
+    }
+
+    /// <summary>怯んでいる(殴られた直後で操作できない)か</summary>
+    public bool IsStunned => Time.time < stunEndTime;
+
+    /// <summary>
+    /// 指定した秒数だけ怯ませる(移動の入力を受け付けない)。
+    /// ミニゲームの移動ロック(SetMovementLocked)とは別に管理するので、時間が来たら勝手に解ける。
+    /// </summary>
+    public void Stun(float seconds)
+    {
+        stunEndTime = Mathf.Max(stunEndTime, Time.time + seconds);
     }
 
     // 入力に応じてキャラクターを回転させる
