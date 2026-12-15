@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>カメラの中心に写れ！ 採点レポート</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#222; --sub:#6b6b6b; --line:#e3e0da; --accent:#2f6fde; --diff:#fff1d6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Yu Gothic UI","Meiryo",sans-serif; background:var(--bg); color:var(--ink); font-size:14px; }
+  header { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line); padding:10px 20px; }
+  h1 { font-size:18px; margin:0 0 8px; }
+  .controls { display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; }
+  .controls label { display:flex; align-items:center; gap:6px; color:var(--sub); }
+  .controls input[type=number] { width:64px; }
+  .controls .group { display:flex; gap:10px; align-items:center; padding:4px 10px; border:1px solid var(--line); border-radius:6px; }
+  .controls .group b { color:var(--ink); font-size:12px; }
+  button { font:inherit; padding:3px 10px; border:1px solid var(--line); background:#fafafa; border-radius:5px; cursor:pointer; }
+  button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  main { padding:16px 20px 60px; max-width:1500px; margin:0 auto; }
+  .summary { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 14px; min-width:150px; }
+  .stat .v { font-size:22px; font-weight:bold; }
+  .stat .k { color:var(--sub); font-size:12px; }
+  h2 { font-size:15px; margin:22px 0 8px; color:var(--sub); }
+  .round { display:grid; grid-template-columns:minmax(380px, 46%) 1fr; gap:14px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:12px; }
+  .round.differs { border-color:#e0a84a; }
+  .round > div:last-child { overflow-x:auto; }
+  @media (max-width: 1100px) { .round { grid-template-columns:1fr; } }
+  .photo { position:relative; width:100%; background:#222; border-radius:6px; overflow:hidden; }
+  .photo img, .photo canvas { display:block; width:100%; }
+  .photo canvas { position:absolute; inset:0; height:100%; }
+  .title { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; }
+  .title b { font-size:15px; }
+  .title span { color:var(--sub); font-size:12px; }
+  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+  th, td { padding:4px 6px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  th { font-size:11px; color:var(--sub); font-weight:normal; }
+  td:first-child, th:first-child { text-align:left; }
+  td.used { font-weight:bold; }
+  tr.out td { color:#aaa; }
+  td.diff { background:var(--diff); }
+  .sw { display:inline-block; width:11px; height:11px; border-radius:2px; margin-right:5px; vertical-align:-1px; border:1px solid #0003; }
+  .bar { display:inline-block; height:6px; background:var(--accent); border-radius:3px; vertical-align:middle; margin-left:4px; }
+  .verdict { margin-top:8px; display:flex; gap:6px; align-items:center; color:var(--sub); font-size:12px; }
+  .note { color:var(--sub); font-size:12px; margin-top:6px; line-height:1.6; }
+  .empty { padding:40px; text-align:center; color:var(--sub); }
+</style>
+</head>
+<body>
+<header>
+  <h1>カメラの中心に写れ！ 採点レポート</h1>
+  <div class="controls">
+    <div class="group"><b>実際の点</b>
+      <button id="modeB">案B(掛け算)</button><button id="modeA">案A(中心の重み×面積)</button>
+    </div>
+    <div class="group"><b>共通</b>
+      <label>写っている判定(見えている率) <input type="number" id="minVisibleRatio" step="0.05" min="0" max="1"></label>
+      <label>(中心点) <input type="number" id="minCenterScore" step="0.05" min="0" max="1"></label>
+      <label>上下のずれの重み <input type="number" id="verticalWeight" step="0.05" min="0" max="1"></label>
+    </div>
+    <div class="group"><b>案B</b>
+      <label>中心点が0になる距離 <input type="number" id="centerEdgeDistance" step="0.05" min="0.05"></label>
+      <label>隠れた分の減点の強さ <input type="number" id="hiddenPenaltyPower" step="0.5" min="1"></label>
+      <label>近い(m) <input type="number" id="nearDistance" step="0.5"></label>
+      <label>×<input type="number" id="nearMultiplier" step="0.05"></label>
+      <label>遠い(m) <input type="number" id="farDistance" step="0.5"></label>
+      <label>×<input type="number" id="farMultiplier" step="0.05"></label>
+      <label>前ライン(m) <input type="number" id="frontLineDistance" step="0.5" min="0"></label>
+      <label>幅 <input type="number" id="frontLineBlend" step="0.5" min="0"></label>
+      <label>×<input type="number" id="frontLineBonus" step="0.05" min="1"></label>
+      <label>ずれを甘く ×<input type="number" id="frontLineCenterRelax" step="0.05" min="1"></label>
+    </div>
+    <div class="group"><b>案A</b>
+      <label>重みの広がり <input type="number" id="planASigma" step="0.01" min="0.01"></label>
+    </div>
+    <button id="reset">ゲームの設定に戻す</button>
+    <label><input type="checkbox" id="showMask" checked> 色分けを重ねる</label>
+  </div>
+</header>
+<main>
+  <div class="summary" id="summary"></div>
+  <div class="note">
+    見えている率 = 隠れていない割合 × 画面に入っている割合。中心点 = 見えている部分の真ん中が写真の中心にどれだけ近いか(1 = ど真ん中)。<br>
+    案B 写り点 = 中心点 × 隠れていない割合<sup>強さ</sup> × 画面に入っている割合 × 近さ × 前ライン(他の人に隠れた分は強めに減点。前ラインより手前の人は倍率アップ・中心からのずれも甘く見る)。中心点が基準より低い(写真の端ギリギリ)人は写っていない扱い。案A = 見えている部分を「中心ほど重く」数えた量。順位から点数(3/2/1/0)になる。<br>
+    数値を変えると全部のラウンドを計算し直す(ゲームには反映されない。良い値が見つかったら CameraCenterMinigame の「得点」に入れる)。黄色 = 案Aと案Bで点数が違う所。
+  </div>
+  <div id="rounds"></div>
+</main>
+<script src="data.js"></script>
+<script>
+(function () {
+  const rounds = (window.CAMERA_CENTER_ROUNDS || []).slice();
+  const keys = ["minVisibleRatio", "minCenterScore", "verticalWeight", "centerEdgeDistance", "hiddenPenaltyPower", "nearDistance", "nearMultiplier", "farDistance", "farMultiplier", "frontLineDistance", "frontLineBlend", "frontLineBonus", "frontLineCenterRelax", "planASigma"];
+  const latest = rounds.length ? rounds[rounds.length - 1].settings : null;
+  // 古い記録には無い設定の、初めの値(Unity の CameraCenterScoreSettings と同じ)
+  const defaults = { minCenterScore: 0.1, hiddenPenaltyPower: 2, frontLineDistance: 15, frontLineBlend: 2, frontLineBonus: 1.3, frontLineCenterRelax: 1.3 };
+  const params = {};
+  let mode = latest ? latest.mode : 0; // 0 = 案B, 1 = 案A
+  let showMask = true;
+
+  function loadGameSettings() {
+    if (!latest) return;
+    // Unity の小数は 0.30000001 のようになるので、見やすく丸める
+    keys.forEach(k => { const v = latest[k] !== undefined ? latest[k] : defaults[k]; params[k] = Math.round(v * 1000) / 1000; document.getElementById(k).value = params[k]; });
+    params.rankScores = latest.rankScores;
+    mode = latest.mode;
+  }
+
+  // ---- 判定(Unity の CameraCenterScorer と同じ計算) ----
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  const inverseLerp = (a, b, v) => a === b ? 0 : clamp01((v - a) / (b - a));
+  const same = (a, b) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b));
+
+  function evaluate(r) {
+    const p = params, out = [];
+    r.players.forEach((pl, i) => {
+      const px = r.pixels ? r.pixels[i] : null;
+      const vis = px ? px.count : pl.visiblePixels;
+      const hiddenFree = pl.fullPixels > 0 ? clamp01(vis / pl.fullPixels) : 0;
+      const visibleRatio = hiddenFree * pl.inFrameRatio;
+      const half = p.frontLineBlend / 2;
+      const behind = p.frontLineBlend > 0 ? inverseLerp(p.frontLineDistance - half, p.frontLineDistance + half, pl.distance) : (pl.distance > p.frontLineDistance ? 1 : 0);
+      const front = p.frontLineBonus + (1 - p.frontLineBonus) * behind;
+      const edge = p.centerEdgeDistance * (p.frontLineCenterRelax + (1 - p.frontLineCenterRelax) * behind);
+      const fromCenter = Math.hypot(pl.offsetX, pl.offsetY * p.verticalWeight);
+      const centerScore = clamp01(1 - fromCenter / edge);
+      // 端ギリギリかどうかは、前ラインで甘くする前の中心点で見る
+      const rawCenterScore = clamp01(1 - fromCenter / p.centerEdgeDistance);
+      const inPhoto = vis > 0 && visibleRatio >= p.minVisibleRatio && rawCenterScore >= p.minCenterScore;
+      const t = inverseLerp(p.nearDistance, p.farDistance, pl.distance);
+      const nearness = p.nearMultiplier + (p.farMultiplier - p.nearMultiplier) * t;
+      const planB = inPhoto ? centerScore * Math.pow(hiddenFree, p.hiddenPenaltyPower) * pl.inFrameRatio * nearness * front : 0;
+      let planA = 0;
+      if (inPhoto && px) {
+        const s2 = 2 * p.planASigma * p.planASigma, xs = px.xs, ys = px.ys;
+        let sum = 0;
+        for (let k = 0; k < xs.length; k++) {
+          const ox = (xs[k] - 0.5) * r.aspect, oy = (ys[k] - 0.5) * p.verticalWeight;
+          sum += Math.exp(-(ox * ox + oy * oy) / s2);
+        }
+        planA = sum / (r.maskWidth * r.maskHeight) * 1000;
+      } else if (inPhoto) {
+        planA = pl.planAScore;
+      }
+      out.push({ pl, vis, hiddenFree, visibleRatio, inPhoto, centerScore, nearness, front, planB, planA });
+    });
+    rank(out, "planB", "rankB", "pointsB");
+    rank(out, "planA", "rankA", "pointsA");
+    return out;
+  }
+
+  function rank(list, key, rankKey, pointsKey) {
+    const ranked = list.filter(e => e.inPhoto).sort((a, b) => b[key] - a[key]);
+    list.forEach(e => { e[rankKey] = 0; e[pointsKey] = 0; });
+    let prevRank = 0, prevValue = 0;
+    ranked.forEach((e, i) => {
+      const rk = i > 0 && same(e[key], prevValue) ? prevRank : i + 1;
+      e[rankKey] = rk;
+      e[pointsKey] = rk - 1 < params.rankScores.length ? params.rankScores[rk - 1] : 0;
+      prevRank = rk; prevValue = e[key];
+    });
+  }
+
+  // ---- 色分け画像を読み込み、プレイヤーごとの点を取り出す ----
+  function loadMask(r) {
+    return new Promise(resolve => {
+      if (!r.mask) { resolve(); return; }
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        c.width = r.maskWidth; c.height = r.maskHeight;
+        const g = c.getContext("2d");
+        g.drawImage(img, 0, 0);
+        const data = g.getImageData(0, 0, c.width, c.height).data;
+        const index = {};
+        r.players.forEach((pl, i) => { index[parseInt(pl.maskColor.slice(1), 16)] = i; });
+        const lists = r.players.map(() => ({ xs: [], ys: [], sx: 0, sy: 0 }));
+        for (let y = 0; y < c.height; y++) {
+          // 画像は上の行から並ぶので、画面の下 0 〜 上 1 に直す
+          const vy = 1 - (y + 0.5) / c.height;
+          for (let x = 0; x < c.width; x++) {
+            const o = (y * c.width + x) * 4;
+            const i = index[(data[o] << 16) | (data[o + 1] << 8) | data[o + 2]];
+            if (i === undefined) continue;
+            const vx = (x + 0.5) / c.width, l = lists[i];
+            l.xs.push(vx); l.ys.push(vy);
+          }
+        }
+        r.pixels = lists.map(l => ({ count: l.xs.length, xs: Float32Array.from(l.xs), ys: Float32Array.from(l.ys) }));
+        r.maskData = data;
+        resolve();
+      };
+      img.onerror = () => resolve();
+      img.src = r.mask;
+    });
+  }
+
+  // ---- 表示 ----
+  const fmt = (v, d) => v.toFixed(d);
+  const pct = v => Math.round(v * 100) + "%";
+
+  function drawOverlay(canvas, r, results) {
+    canvas.width = r.maskWidth; canvas.height = r.maskHeight;
+    const g = canvas.getContext("2d");
+    if (showMask && r.maskData) {
+      const img = g.createImageData(canvas.width, canvas.height);
+      for (let o = 0; o < r.maskData.length; o += 4) {
+        const on = r.maskData[o] | r.maskData[o + 1] | r.maskData[o + 2];
+        img.data[o] = r.maskData[o]; img.data[o + 1] = r.maskData[o + 1]; img.data[o + 2] = r.maskData[o + 2];
+        img.data[o + 3] = on ? 110 : 0;
+      }
+      g.putImageData(img, 0, 0);
+    }
+    // 写真の中心
+    g.strokeStyle = "#ffffffcc"; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(canvas.width / 2, 0); g.lineTo(canvas.width / 2, canvas.height);
+    g.moveTo(0, canvas.height / 2); g.lineTo(canvas.width, canvas.height / 2); g.stroke();
+    // 見えている部分の真ん中
+    results.forEach(e => {
+      if (!e.vis) return;
+      const x = e.pl.centroidX * canvas.width, y = (1 - e.pl.centroidY) * canvas.height;
+      g.fillStyle = e.pl.maskColor; g.strokeStyle = "#000"; g.lineWidth = 2;
+      g.beginPath(); g.arc(x, y, 6, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.font = "bold 13px sans-serif"; g.fillStyle = "#fff";
+      g.strokeText((e.pl.slot + 1) + "P", x + 8, y - 6); g.fillText((e.pl.slot + 1) + "P", x + 8, y - 6);
+    });
+  }
+
+  function verdictKey(r) { return "cc-verdict:" + r.session + ":" + r.round; }
+
+  function render() {
+    document.getElementById("modeB").classList.toggle("on", mode === 0);
+    document.getElementById("modeA").classList.toggle("on", mode === 1);
+    const container = document.getElementById("rounds");
+    container.innerHTML = "";
+    if (!rounds.length) {
+      container.innerHTML = '<div class="empty">まだ記録がありません。ゲームを遊ぶと、ラウンドごとにここへ追加されます。</div>';
+      document.getElementById("summary").innerHTML = "";
+      return;
+    }
+
+    let differs = 0, totals = {}, verdicts = { B: 0, A: 0, none: 0 };
+    let lastSession = null;
+    const ordered = rounds.slice().reverse();
+    ordered.forEach(r => {
+      const results = evaluate(r);
+      const diff = results.some(e => e.pointsA !== e.pointsB);
+      if (diff) differs++;
+
+      if (r.session !== lastSession) {
+        lastSession = r.session;
+        const h = document.createElement("h2");
+        h.textContent = "プレイ " + r.session.replace(/^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})$/, "$1/$2/$3 $4:$5:$6");
+        container.appendChild(h);
+      }
+
+      const card = document.createElement("div");
+      card.className = "round" + (diff ? " differs" : "");
+      const photo = document.createElement("div");
+      photo.className = "photo";
+      photo.style.aspectRatio = r.aspect;
+      if (r.photo) { const img = document.createElement("img"); img.src = r.photo; photo.appendChild(img); }
+      const overlay = document.createElement("canvas");
+      photo.appendChild(overlay);
+      drawOverlay(overlay, r, results);
+      card.appendChild(photo);
+
+      const right = document.createElement("div");
+      const used = mode === 0 ? "B" : "A";
+      let rows = "";
+      results.forEach(e => {
+        const pl = e.pl, d = e.pointsA !== e.pointsB ? " diff" : "";
+        rows += `<tr class="${e.inPhoto ? "" : "out"}">
+          <td><span class="sw" style="background:${pl.maskColor}"></span>${pl.slot + 1}P</td>
+          <td>${pct(e.visibleRatio)} <small>(${pct(e.hiddenFree)}×${pct(pl.inFrameRatio)})</small></td>
+          <td>${fmt(e.centerScore, 2)}<span class="bar" style="width:${Math.round(e.centerScore * 40)}px"></span></td>
+          <td>${fmt(pl.distance, 1)}m ×${fmt(e.nearness, 2)}${e.front > 1.0001 ? " <small>前×" + fmt(e.front, 2) + "</small>" : ""}</td>
+          <td>${fmt(e.planB, 3)}</td>
+          <td class="${used === "B" ? "used" : ""}${d}">${e.rankB ? e.rankB + "位" : "—"} +${e.pointsB}</td>
+          <td>${fmt(e.planA, 1)}</td>
+          <td class="${used === "A" ? "used" : ""}${d}">${e.rankA ? e.rankA + "位" : "—"} +${e.pointsA}</td>
+          <td>+${pl.points}</td>
+        </tr>`;
+        const key = pl.slot + 1 + "P";
+        totals[key] = totals[key] || { A: 0, B: 0, game: 0, color: pl.maskColor };
+        totals[key].A += e.pointsA; totals[key].B += e.pointsB; totals[key].game += pl.points;
+      });
+      const saved = localStorage.getItem(verdictKey(r)) || "";
+      if (saved === "B") verdicts.B++; else if (saved === "A") verdicts.A++; else if (saved === "none") verdicts.none++;
+      right.innerHTML = `
+        <div class="title"><b>ラウンド ${r.round}・台${r.stand + 1}</b><span>${r.time}${diff ? "・案Aと案Bで点が違う" : ""}</span></div>
+        <table>
+          <tr><th>プレイヤー</th><th>見えている率</th><th>中心点</th><th>距離・近さ</th><th>案B 写り点</th><th>案B 点</th><th>案A 量</th><th>案A 点</th><th>ゲーム中の点</th></tr>
+          ${rows}
+        </table>
+        <div class="verdict">この写真の判定は?
+          <button data-v="B" class="${saved === "B" ? "on" : ""}">案Bが納得</button>
+          <button data-v="A" class="${saved === "A" ? "on" : ""}">案Aが納得</button>
+          <button data-v="none" class="${saved === "none" ? "on" : ""}">どちらも微妙</button>
+        </div>`;
+      right.querySelectorAll(".verdict button").forEach(b => b.onclick = () => {
+        const v = b.dataset.v === saved ? "" : b.dataset.v;
+        if (v) localStorage.setItem(verdictKey(r), v); else localStorage.removeItem(verdictKey(r));
+        render();
+      });
+      card.appendChild(right);
+      container.appendChild(card);
+    });
+
+    const totalRows = Object.keys(totals).sort().map(k =>
+      `<div><span class="sw" style="background:${totals[k].color}"></span>${k} 案B ${totals[k].B} / 案A ${totals[k].A} / ゲーム ${totals[k].game}</div>`).join("");
+    document.getElementById("summary").innerHTML = `
+      <div class="stat"><div class="v">${rounds.length}</div><div class="k">記録したラウンド</div></div>
+      <div class="stat"><div class="v">${differs}</div><div class="k">案Aと案Bで点が違ったラウンド</div></div>
+      <div class="stat"><div class="v">B ${verdicts.B} / A ${verdicts.A} / 微妙 ${verdicts.none}</div><div class="k">納得したほう(あなたの判定)</div></div>
+      <div class="stat"><div class="k">合計点(全プレイ)</div>${totalRows}</div>`;
+  }
+
+  // ---- 入力 ----
+  keys.forEach(k => document.getElementById(k).addEventListener("input", e => {
+    const v = parseFloat(e.target.value);
+    if (!isNaN(v)) { params[k] = v; render(); }
+  }));
+  document.getElementById("modeB").onclick = () => { mode = 0; render(); };
+  document.getElementById("modeA").onclick = () => { mode = 1; render(); };
+  document.getElementById("reset").onclick = () => { loadGameSettings(); render(); };
+  document.getElementById("showMask").onchange = e => { showMask = e.target.checked; render(); };
+
+  loadGameSettings();
+  Promise.all(rounds.map(loadMask)).then(render);
+})();
+</script>
+</body>
+</html>

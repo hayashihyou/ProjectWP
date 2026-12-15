@@ -115,3 +115,6 @@ InitTestScene*.unity*
 /[Aa]ssets/LowPolyLivingRoomPack.meta
 /[Aa]ssets/Pandazole_Lowpoly_Asset_Bundle/
 /[Aa]ssets/Pandazole_Lowpoly_Asset_Bundle.meta
+
+# カメラの中心に写れ！ の採点レポート(調整用。各自の PC だけで使う)
+/CameraCenterReports/

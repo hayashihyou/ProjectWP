@@ -3202,6 +3202,8 @@ MonoBehaviour:
   photoFlash: {fileID: 697211360}
   frontLitIntensity: 0.1
   backLitIntensity: 0.8
+  maskMaterial: {fileID: 2100000, guid: 4bfd1d2c2d56a2648bef8edba88fe834, type: 2}
+  maskWidth: 480
 --- !u!4 &1633509125
 Transform:
   m_ObjectHideFlags: 0
@@ -3568,7 +3570,19 @@ MonoBehaviour:
   photoRevealDelaySeconds: 0.8
   scoreDelaySeconds: 2
   afterScoreSeconds: 2.5
-  centerRankScores: 03000000020000000100000000000000
+  scoreSettings:
+    mode: 0
+    rankScores: 03000000020000000100000000000000
+    minVisibleRatio: 0.3
+    centerEdgeDistance: 0.9
+    verticalWeight: 0.3
+    nearDistance: 9
+    farDistance: 23
+    nearMultiplier: 1.2
+    farMultiplier: 0.8
+    planASigma: 0.25
+  saveScoreReport: 1
+  scoreReportViewer: {fileID: 4900000, guid: 48f559e03c61ea44e8d2600e4c405813, type: 3}
 --- !u!1 &1913063995
 GameObject:
   m_ObjectHideFlags: 0

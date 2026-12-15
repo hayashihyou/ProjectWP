@@ -24,6 +24,21 @@ public class CameraCenterPhoto
     public readonly List<Subject> Subjects = new List<Subject>();
 
     /// <summary>
+    /// 採点用の色分け画像(プレイヤーごとに1色でベタ塗り、それ以外は黒)。左下から右へ、下の行から順に並ぶ。
+    /// 手前の人に隠れた部分は、手前の人の色になる。採点用のデータを撮ったときだけ入る
+    /// </summary>
+    public Color32[] MaskPixels;
+
+    /// <summary>色分け画像の横の点の数</summary>
+    public int MaskWidth;
+
+    /// <summary>色分け画像の縦の点の数</summary>
+    public int MaskHeight;
+
+    /// <summary>写真の横幅が高さの何倍か(16:9 なら 1.78)</summary>
+    public float Aspect;
+
+    /// <summary>
     /// 被写体1人分の記録。
     /// </summary>
     public struct Subject
@@ -57,6 +72,21 @@ public class CameraCenterPhoto
         {
             get { return CenterOffset.magnitude; }
         }
+
+        /// <summary>色分け画像で、この人を塗った色</summary>
+        public Color32 MaskColor;
+
+        /// <summary>
+        /// 誰にも隠されなかったとしたら、色分け画像で何点ぶん写るか(この人だけを描いて数えた数)。
+        /// 画面の外にはみ出した部分は入らない
+        /// </summary>
+        public int FullPixels;
+
+        /// <summary>体のうち、画面の中に入っている割合(0〜1)。見た目の範囲(箱)で大まかに測る。下にはみ出した分は数えない</summary>
+        public float InFrameRatio;
+
+        /// <summary>カメラからの距離(m)。カメラの向きに沿った奥行きで測る</summary>
+        public float Distance;
     }
 
     /// <summary>
