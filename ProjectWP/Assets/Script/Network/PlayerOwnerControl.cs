@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using Unity.Netcode;
@@ -172,6 +172,9 @@ public class PlayerOwnerControl : NetworkBehaviour
             if (characterController != null) characterController.enabled = true;
             if (playerInput != null) playerInput.enabled = true;
             if (playerMovement != null) playerMovement.enabled = true;
+
+            // 自分の体の当たり判定は CharacterController が担当するので、予備の当たり判定は切る
+            SetBodyColliderEnabled(false);
         }
         else
         {
@@ -179,8 +182,22 @@ public class PlayerOwnerControl : NetworkBehaviour
             if (playerInput != null) playerInput.enabled = false;
             if (characterController != null) characterController.enabled = false;
 
+            // CharacterController の代わりに、体の当たり判定を入れる。
+            // (他人のキャラクターにも当たり判定がないと、自分のキャラクターがすり抜けてしまうため)
+            SetBodyColliderEnabled(true);
+
             // 走っている途中で止めた場合に、走りアニメーションが残らないようにする
             if (isLocallyControlled && animator != null) animator.SetBool(RunningHash, false);
+        }
+    }
+
+    // 体の当たり判定(CapsuleCollider)の有効/無効を切り替える。
+    // コライダーを無効にすると、ぶつけっこのボールとの IgnoreCollision が消えるので、必要なときだけ切り替える。
+    private void SetBodyColliderEnabled(bool enabled)
+    {
+        if (bodyCollider != null && bodyCollider.enabled != enabled)
+        {
+            bodyCollider.enabled = enabled;
         }
     }
 
