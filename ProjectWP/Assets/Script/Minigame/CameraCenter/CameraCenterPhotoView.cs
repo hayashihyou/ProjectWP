@@ -27,6 +27,12 @@ public class CameraCenterPhotoView : MonoBehaviour
 
     private float flashTimer;
 
+    /// <summary>写真を表示している間 true</summary>
+    public bool IsShowing => photoRoot != null && photoRoot.activeSelf;
+
+    /// <summary>写真を貼っている枠(写真の上に何かを重ねるときの位置の基準)</summary>
+    public RectTransform PhotoRect => photoImage != null ? photoImage.rectTransform : null;
+
     private void Awake()
     {
         Hide();

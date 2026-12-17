@@ -39,6 +39,16 @@ public class ResultPlayerLineup : MonoBehaviour
     [Tooltip("オン = キャラクターをまっすぐ立たせて、カメラの位置のほうを向かせる(カメラ目線)。オフ = 台の向きのまま")]
     [SerializeField] private bool faceCamera = true;
 
+    [Tooltip("オン = カメラの視野角(ミニゲームごとに違う)に合わせて並べる距離を変え、どのミニゲームでも画面上は同じ大きさ・同じ並びにする。" +
+             "台(ResultRankSpot)の位置は、下の「基準の視野角」「基準の縦横比」のカメラで見たときの並びとして置く")]
+    [SerializeField] private bool fitToCameraView = true;
+
+    [Tooltip("台の並びを決めたときのカメラの視野角(縦)。とめてジャストのカメラ(54)で4人がちょうど収まるように並べてある")]
+    [SerializeField, Range(1f, 179f)] private float referenceFieldOfView = 54f;
+
+    [Tooltip("台の並びを決めたときの画面の縦横比(横÷縦)。これより縦長の画面では、横に収まるように遠くに並べる")]
+    [SerializeField, Min(0.1f)] private float referenceAspect = 16f / 9f;
+
     [Header("順位ごとのアニメーション")]
     [Tooltip("実際の順位(1位, 2位, 3位, 4位 の順)で再生する Animator のステート名。" +
              "台の順番ではなく順位で選ぶので、同着(例: 1位が2人)のときは2人とも1位のアニメーションになる。" +
@@ -89,6 +99,7 @@ public class ResultPlayerLineup : MonoBehaviour
         if (alignToCamera && cam != null)
         {
             transform.SetPositionAndRotation(cam.transform.position, cam.transform.rotation);
+            if (fitToCameraView) transform.position += cam.transform.forward * GetFitPushDistance(cam);
         }
 
         if (displayModelPrefab == null)
@@ -117,6 +128,28 @@ public class ResultPlayerLineup : MonoBehaviour
             SpawnRankEffects(model, entry.Rank);
             Debug.Log($"[ResultLineup] {spot.Order}番目の台: {entry.SlotIndex + 1}P ({entry.Rank}位)");
         }
+    }
+
+    // 基準のカメラ(referenceFieldOfView・referenceAspect)で見たときと画面上で同じ並びになるように、
+    // 並びをカメラの前へ(マイナスなら手前へ)ずらす距離を返す。
+    // 視野角が狭い(望遠の)カメラほど遠くに並べる。距離が k 倍・視野の幅が k 倍なら、画面上の大きさと位置は変わらない
+    private float GetFitPushDistance(Camera cam)
+    {
+        if (spots.Count == 0 || cam.orthographic) return 0f;
+
+        float referenceHalf = Mathf.Tan(referenceFieldOfView * 0.5f * Mathf.Deg2Rad);
+        float cameraHalf = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+        if (cameraHalf <= 0f) return 0f;
+
+        float scale = referenceHalf / cameraHalf;
+        if (cam.aspect > 0f && cam.aspect < referenceAspect) scale *= referenceAspect / cam.aspect; // 縦長の画面は横幅で合わせる
+
+        // 台のカメラからの距離(奥行き)の平均を基準にする
+        float depth = 0f;
+        foreach (ResultRankSpot spot in spots) depth += spot.transform.localPosition.z;
+        depth /= spots.Count;
+
+        return depth * (scale - 1f);
     }
 
     // 順位に合わせたエフェクトを出す(1位: 紙吹雪 / 最下位: 頭のまわりの紫のぐるぐる)。

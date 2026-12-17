@@ -58,6 +58,9 @@ public class CameraCenterPhoto
         /// <summary>画面上の位置(左下が(0,0)、右上が(1,1))</summary>
         public Vector2 ViewportPosition;
 
+        /// <summary>頭のてっぺんが写った画面上の位置(左下が(0,0)、右上が(1,1))。得点の「+N」を頭の上に出すのに使う</summary>
+        public Vector2 HeadViewportPosition;
+
         /// <summary>カメラの前にいて、画面の中に入っているか</summary>
         public bool IsInFrame;
 

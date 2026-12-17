@@ -199,6 +199,8 @@ public class CameraCenterPhotographer : MonoBehaviour
         record.Distance = Vector3.Dot(center - photoCamera.transform.position, photoCamera.transform.forward);
         record.InFrameRatio = GetInFrameRatio(subject);
         record.ViewportPosition = new Vector2(viewport.x, viewport.y);
+        Vector3 headViewport = photoCamera.WorldToViewportPoint(GetVisualTop(subject));
+        record.HeadViewportPosition = new Vector2(headViewport.x, headViewport.y);
         // viewport は横が「画面の幅」、縦が「画面の高さ」で 1 なので、
         // 横のずれに縦横比を掛けて、両方とも「画面の高さ」の物差しにそろえる
         record.CenterOffset = new Vector2((viewport.x - 0.5f) * aspect, viewport.y - 0.5f);
@@ -380,5 +382,21 @@ public class CameraCenterPhotographer : MonoBehaviour
             bounds.Encapsulate(renderers[i].bounds);
         }
         return bounds.center;
+    }
+
+    /// <summary>
+    /// 被写体の見た目のてっぺん(頭の上)の位置を返す。
+    /// </summary>
+    private Vector3 GetVisualTop(Transform subject)
+    {
+        Renderer[] renderers = subject.GetComponentsInChildren<Renderer>();
+        if (renderers.Length == 0) return subject.position;
+
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
+        {
+            bounds.Encapsulate(renderers[i].bounds);
+        }
+        return new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
     }
 }
