@@ -267,6 +267,15 @@ public class PointGainAnimation : MonoBehaviour
         BuildCharacters(text);
     }
 
+    /// <summary>
+    /// 出ている演出（数字・飛行中の文字）をすべて消す。
+    /// 飛行の途中だった分は、合計ポイントに加算を確定させてから消える。
+    /// </summary>
+    public void StopAndClear()
+    {
+        Clear();
+    }
+
     /// <summary>合計ポイントを指定の値に戻す（テストで繰り返し確認するときなど）</summary>
     public void ResetTotal(int value = 0)
     {
