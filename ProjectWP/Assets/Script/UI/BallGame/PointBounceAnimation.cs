@@ -127,9 +127,12 @@ public class PointBounceAnimation : MonoBehaviour
         if (playOnStart) Play();
     }
 
+    /// <summary>PointBounceTester など外部のスクリプトが再生を管理するときは、個別の再生キーを無効にする</summary>
+    [HideInInspector] public bool keyHandledExternally;
+
     private void Update()
     {
-        if (IsPlayKeyPressed()) Play();
+        if (!keyHandledExternally && IsPlayKeyPressed()) Play();
     }
 
     // TMP が自分でメッシュを作り直した後に頂点をいじるため LateUpdate で行う
@@ -292,6 +295,34 @@ public class PointBounceAnimation : MonoBehaviour
             return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// 再生中の演出をすべて止めて消す（獲得ポイントの表示・合計への加算の途中経過・跳ねた位置）。
+    /// まだ足していない加算は取り消す。
+    /// </summary>
+    public void StopAndClear()
+    {
+        if (_totalRoutine != null)
+        {
+            StopCoroutine(_totalRoutine);
+            _totalRoutine = null;
+        }
+        _pendingAdd = 0;
+        _hasPending = false;
+
+        var target = GetTotalBounceTarget();
+        if (target != null) target.anchoredPosition = _totalBasePos;
+
+        Clear();
+        _playing = false;
+    }
+
+    /// <summary>演出を止めて消し、合計ポイントを指定の値に戻す（テストのリセット用）</summary>
+    public void ResetTotal(int value = 0)
+    {
+        StopAndClear();
+        if (totalScoreText != null) totalScoreText.text = value.ToString(totalFormat);
     }
 
     private void Clear()
