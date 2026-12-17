@@ -41,11 +41,12 @@ public class CameraCenterMinigame : MinigameBase
     [Tooltip("シャッター(フラッシュ)から、写真を画面全体に出すまでの間")]
     [SerializeField, Min(0f)] private float photoRevealDelaySeconds = 0.8f;
 
-    [Tooltip("写真を出してから、得点(+N点)を出すまでの間。写真をじっくり見せる時間")]
-    [SerializeField, Min(0f)] private float scoreDelaySeconds = 2.0f;
+    [Tooltip("写真を出してから、得点(+N点)を出すまでの間。写真を見せる時間")]
+    [SerializeField, Min(0f)] private float scoreDelaySeconds = 0.5f;
 
-    [Tooltip("得点を出してから、次のラウンドへ進む(暗くなる)までの間")]
-    [SerializeField, Min(0f)] private float afterScoreSeconds = 2.5f;
+    [Tooltip("得点を出してから、次のラウンドへ進むまでの間。" +
+             "得点の演出(+N が出て合計点へ飛び、合計点が跳ねるまで 約2.4秒)より長くして、増えた合計点を見せる")]
+    [SerializeField, Min(0f)] private float afterScoreSeconds = 3.5f;
 
     [Header("得点")]
     [Tooltip("採点のやり方と、その細かい数値")]

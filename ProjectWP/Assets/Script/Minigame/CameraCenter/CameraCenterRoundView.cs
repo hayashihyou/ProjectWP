@@ -8,7 +8,7 @@ using UnityEngine;
 ///   全体表示 → 撮った写真を画面全体に出す
 /// を行う。写真は次のラウンドの準備・ゲーム終了で閉じる。
 /// 時間切れから次の争いが始まるまで(撮影・写真・得点を見せている間)は、キャラクターを動かせないようにする。
-/// 「ラウンド○」や「+N点」の見た目は UI 担当が作る(MinigameInfo の OnPhaseChanged / OnCustomEvent の「得点」を使う)。
+/// 得点の「+N」と合計点の表示は CameraCenterScoreUI が行う。
 /// </summary>
 public class CameraCenterRoundView : MonoBehaviour
 {
@@ -18,6 +18,9 @@ public class CameraCenterRoundView : MonoBehaviour
 
     // この端末で撮った、今のラウンドの写真(表示が終わったら破棄する)
     private CameraCenterPhoto currentPhoto;
+
+    /// <summary>この端末で撮った、今のラウンドの写真(まだ撮っていない・閉じた後は null)</summary>
+    public CameraCenterPhoto CurrentPhoto => currentPhoto;
 
     private void OnEnable()
     {
@@ -58,10 +61,6 @@ public class CameraCenterRoundView : MonoBehaviour
                 DisposePhoto();
                 break;
 
-            case CameraCenterMinigame.ScoreEventName:
-                // 見た目は UI 担当。ここでは確認用のログだけ
-                Debug.Log($"[CameraCenter] {slot + 1}P +{value.IntValue}点");
-                break;
         }
     }
 

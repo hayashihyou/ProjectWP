@@ -534,7 +534,7 @@ MonoBehaviour:
     cameraRoll: 0
     zoom: 0
   - memo: "\u30AB\u30E1\u30E9\u3092\u69CB\u3048\u308B"
-    time: 0.08
+    time: 0.09
     crouch: 0
     lean: 0
     raise: 1
@@ -542,7 +542,7 @@ MonoBehaviour:
     cameraRoll: 0
     zoom: 0
   - memo: "\u306E\u305E\u304D\u8FBC\u3080"
-    time: 0.18
+    time: 0.2
     crouch: 0
     lean: 5
     raise: 1
@@ -550,7 +550,7 @@ MonoBehaviour:
     cameraRoll: 0
     zoom: 0.3
   - memo: "\u7E26\u306B\u69CB\u3048\u3066\u307F\u308B"
-    time: 0.3
+    time: 0.33
     crouch: 0
     lean: -4
     raise: 1
@@ -558,7 +558,7 @@ MonoBehaviour:
     cameraRoll: 90
     zoom: 0
   - memo: "\u7E26\u3067\u306E\u305E\u304D\u8FBC\u3080"
-    time: 0.42
+    time: 0.46
     crouch: 0
     lean: 6
     raise: 1
@@ -566,7 +566,7 @@ MonoBehaviour:
     cameraRoll: 90
     zoom: 0
   - memo: "\u6A2A\u306B\u623B\u3057\u3066\u3057\u3083\u304C\u3080"
-    time: 0.52
+    time: 0.57
     crouch: 0.12
     lean: 0
     raise: 1
@@ -574,7 +574,7 @@ MonoBehaviour:
     cameraRoll: 0
     zoom: 0
   - memo: "\u30BA\u30FC\u30E0\u3059\u308B"
-    time: 0.6
+    time: 0.66
     crouch: 0.12
     lean: 6
     raise: 1
@@ -582,7 +582,7 @@ MonoBehaviour:
     cameraRoll: 0
     zoom: 1
   - memo: "\u30BA\u30FC\u30E0\u3057\u3059\u304E\u3066\u623B\u3059"
-    time: 0.67
+    time: 0.74
     crouch: 0.12
     lean: 6
     raise: 1
@@ -590,7 +590,7 @@ MonoBehaviour:
     cameraRoll: 0
     zoom: 0.4
   - memo: "\u30D4\u30F3\u30C8\u3092\u5408\u308F\u305B\u308B"
-    time: 0.73
+    time: 0.8
     crouch: 0.12
     lean: 6
     raise: 1
@@ -598,7 +598,7 @@ MonoBehaviour:
     cameraRoll: 0
     zoom: 0.7
   - memo: "\u30AB\u30E1\u30E9\u3092\u4E0B\u308D\u3057\u3066\u76F4\u63A5\u898B\u308B"
-    time: 0.82
+    time: 0.9
     crouch: 0
     lean: -5
     raise: 0.25
@@ -606,14 +606,6 @@ MonoBehaviour:
     cameraRoll: 0
     zoom: 0.7
   - memo: "\u69CB\u3048\u76F4\u3059"
-    time: 0.91
-    crouch: 0
-    lean: 4
-    raise: 1
-    cameraPitch: 2
-    cameraRoll: 0
-    zoom: 0.7
-  - memo: "\u64AE\u5F71\u306E\u69CB\u3048"
     time: 1
     crouch: 0
     lean: 4
