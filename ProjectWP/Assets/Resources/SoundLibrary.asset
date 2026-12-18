@@ -349,3 +349,73 @@ MonoBehaviour:
     randomizePitch: 0
     randomPitchRange: 0.05
     minInterval: 0.05
+  - id: BGM_CameraCenter
+    clip: {fileID: 8300000, guid: e0738501eba072c4e884d9e0c4c35105, type: 3}
+    category: 0
+    sceneLabel: "\u30AB\u30E1\u30E9\u306E\u4E2D\u5FC3\u306B\u5199\u308C"
+    usageLabel: "\u5BFE\u6226\u4E2D"
+    volume: 0.12
+    pitch: 1
+    loop: 1
+    loopFadeSeconds: 0
+    fadeInSeconds: 0.5
+    fadeOutSeconds: 0.5
+    randomizePitch: 0
+    randomPitchRange: 0
+    minInterval: 0
+  - id: CameraCenter_Shutter
+    clip: {fileID: 8300000, guid: 51ae299164d98174ba7483bc214c1164, type: 3}
+    category: 1
+    sceneLabel: "\u30AB\u30E1\u30E9\u306E\u4E2D\u5FC3\u306B\u5199\u308C"
+    usageLabel: "\u30B7\u30E3\u30C3\u30BF\u30FC(\u64AE\u5F71)"
+    volume: 1
+    pitch: 1
+    loop: 0
+    loopFadeSeconds: 0
+    fadeInSeconds: 0
+    fadeOutSeconds: 0
+    randomizePitch: 0
+    randomPitchRange: 0
+    minInterval: 0.05
+  - id: CameraCenter_ScoreShow
+    clip: {fileID: 8300000, guid: eb387a3a6dd62b04285e5735cfcc3865, type: 3}
+    category: 1
+    sceneLabel: "\u30AB\u30E1\u30E9\u306E\u4E2D\u5FC3\u306B\u5199\u308C"
+    usageLabel: "\u30B9\u30B3\u30A2\u8868\u793A(+N\u304C\u51FA\u308B)"
+    volume: 1
+    pitch: 1
+    loop: 0
+    loopFadeSeconds: 0
+    fadeInSeconds: 0
+    fadeOutSeconds: 0
+    randomizePitch: 0
+    randomPitchRange: 0
+    minInterval: 0.05
+  - id: Player_Punch
+    clip: {fileID: 8300000, guid: 517dcd28f2b9e734bbc3fa882603c132, type: 3}
+    category: 1
+    sceneLabel: "\u30D7\u30EC\u30A4\u30E4\u30FC"
+    usageLabel: "\u30D1\u30F3\u30C1\u3092\u632F\u308B"
+    volume: 0.7
+    pitch: 1
+    loop: 0
+    loopFadeSeconds: 0
+    fadeInSeconds: 0
+    fadeOutSeconds: 0
+    randomizePitch: 1
+    randomPitchRange: 0.05
+    minInterval: 0.05
+  - id: Player_PunchHit
+    clip: {fileID: 8300000, guid: e2df8b51ecce6c2409c4e2f2b3512973, type: 3}
+    category: 1
+    sceneLabel: "\u30D7\u30EC\u30A4\u30E4\u30FC"
+    usageLabel: "\u30D1\u30F3\u30C1\u304C\u5F53\u305F\u308B"
+    volume: 0.85
+    pitch: 1
+    loop: 0
+    loopFadeSeconds: 0
+    fadeInSeconds: 0
+    fadeOutSeconds: 0
+    randomizePitch: 1
+    randomPitchRange: 0.05
+    minInterval: 0.05
