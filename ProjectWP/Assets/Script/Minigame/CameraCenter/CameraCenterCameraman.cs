@@ -118,11 +118,18 @@ public class CameraCenterCameraman : MonoBehaviour
     [Tooltip("シャッターを切った反動で、カメラが跳ね上がる角度(度)")]
     [SerializeField] private float recoilAngle = 10f;
 
+    [Header("着地")]
+    [Tooltip("台に飛び乗ったときに足元に出す土煙(Tools/Camera Center Effects/Generate で作る)")]
+    [SerializeField] private ParticleSystem landingDust;
+
     // この端末の時計が、サーバーの時計とこれ以上ずれたら合わせ直す(秒)
     private const float ResyncThreshold = 0.15f;
 
     // 光の絵を、フラッシュの位置から画面の手前へ出す距離(m)
     private const float FlashForward = 1.5f;
+
+    // 着地からこれ以上たってから気づいたとき(途中参加など)は、土煙を出さない(秒)
+    private const float LandingDustLateLimit = 0.2f;
 
     private static readonly int MoveParameter = Animator.StringToHash("Move");
     private static readonly int MoveSpeedParameter = Animator.StringToHash("MoveSpeed");
@@ -252,6 +259,14 @@ public class CameraCenterCameraman : MonoBehaviour
         if (isPlaying) flashElapsed = 0f;
     }
 
+    // 足元に土煙を出す(土煙はカメラマンの子なので、今の足元から出る)
+    private void PlayLandingDust()
+    {
+        if (landingDust == null) return;
+        landingDust.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        landingDust.Play(true);
+    }
+
     private void Update()
     {
         // 争いが始まったら動き出す。始まりの合図ではなく残り時間を見て始めるので、
@@ -282,7 +297,15 @@ public class CameraCenterCameraman : MonoBehaviour
     // 今の秒数から、立つ位置と姿勢を決める
     private void UpdateMotion()
     {
+        bool wasOnStand = isOnStand;
         isOnStand = elapsed >= arrivalSeconds;
+
+        // 着地した瞬間に土煙を出す(途中から参加して、着地をとっくに過ぎていたときは出さない)
+        if (isPlaying && !wasOnStand && isOnStand && elapsed - arrivalSeconds < LandingDustLateLimit)
+        {
+            PlayLandingDust();
+        }
+
         if (isOnStand)
         {
             UpdateAdjust();

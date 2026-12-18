@@ -30,7 +30,7 @@ public static class PlayerPunchSounds
         SoundManager.Instance.PlaySe(PunchId);
     }
 
-    private static void HandleHitReceived(PlayerPunch player)
+    private static void HandleHitReceived(PlayerPunch player, Vector3 direction)
     {
         SoundManager.Instance.PlaySe(HitId);
     }
