@@ -160,6 +160,9 @@ public class CameraCenterPhotographer : MonoBehaviour
         {
             if (target != null) target.enabled = visible;
         }
+
+        // パンチのヒットエフェクトも写さない(顔に重なって写真が見づらくならないように)
+        PunchHitEffect.SetVisible(visible);
     }
 
     /// <summary>

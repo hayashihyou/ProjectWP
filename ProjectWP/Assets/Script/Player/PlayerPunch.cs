@@ -42,8 +42,8 @@ public class PlayerPunch : NetworkBehaviour
     /// <summary>だれかがパンチを振った(振ったプレイヤー)。当たったかどうかに関係なく呼ばれる</summary>
     public static event System.Action<PlayerPunch> Punched;
 
-    /// <summary>だれかがパンチを受けた(受けたプレイヤー)。怯みが始まる瞬間に呼ばれる</summary>
-    public static event System.Action<PlayerPunch> HitReceived;
+    /// <summary>だれかがパンチを受けた(受けたプレイヤー, 殴った人から受けた人へ向かう向き)。怯みが始まる瞬間に呼ばれる</summary>
+    public static event System.Action<PlayerPunch, Vector3> HitReceived;
 
     [SerializeField] private Animator animator;
 
@@ -237,7 +237,7 @@ public class PlayerPunch : NetworkBehaviour
 
     private void ApplyHit(Vector3 direction)
     {
-        HitReceived?.Invoke(this);
+        HitReceived?.Invoke(this, direction);
 
         if (animator != null)
         {
