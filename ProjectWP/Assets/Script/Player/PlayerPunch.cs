@@ -37,6 +37,14 @@ public class PlayerPunch : NetworkBehaviour
     // 当たり判定で相手を探すための、今いるプレイヤーの一覧
     private static readonly List<PlayerPunch> allPlayers = new List<PlayerPunch>();
 
+    // ===== ほかのスクリプトへの知らせ(音・エフェクトなど。全員の画面で1回ずつ呼ばれる) =====
+
+    /// <summary>だれかがパンチを振った(振ったプレイヤー)。当たったかどうかに関係なく呼ばれる</summary>
+    public static event System.Action<PlayerPunch> Punched;
+
+    /// <summary>だれかがパンチを受けた(受けたプレイヤー)。怯みが始まる瞬間に呼ばれる</summary>
+    public static event System.Action<PlayerPunch> HitReceived;
+
     [SerializeField] private Animator animator;
 
     [Header("クールタイム(秒)")]
@@ -168,6 +176,8 @@ public class PlayerPunch : NetworkBehaviour
 
     private void PlayPunch()
     {
+        Punched?.Invoke(this);
+
         if (animator == null) return;
         animator.SetTrigger(PunchHash);
     }
@@ -227,6 +237,8 @@ public class PlayerPunch : NetworkBehaviour
 
     private void ApplyHit(Vector3 direction)
     {
+        HitReceived?.Invoke(this);
+
         if (animator != null)
         {
             animator.ResetTrigger(PunchHash); // 殴ろうとしていた入力は取り消す

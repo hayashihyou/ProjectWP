@@ -22,6 +22,7 @@ public static class SceneBgm
         { SceneNames.StageSelect, "BGM_Lobby" },
         { SceneNames.TometeJust, "BGM_Stopwatch" },
         { SceneNames.Butsukekko, "BGM_Butsukekko" },
+        { SceneNames.CameraCenter, "BGM_CameraCenter" },
         { SceneNames.MinigameResult, "BGM_Result" }, // リザルトUIはミニゲームのシーンに重ねて読み込まれる
     };
 
