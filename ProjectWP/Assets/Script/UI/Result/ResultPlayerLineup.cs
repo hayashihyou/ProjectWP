@@ -331,7 +331,11 @@ public class ResultPlayerLineup : MonoBehaviour
         return required != null && required.IsAssignableFrom(targetType);
     }
 
-    private GameObject CreateDisplayModel(GameObject networkPrefab, Transform spot)
+    /// <summary>
+    /// ネットワーク用のキャラクターのプレハブから、見た目だけのモデルを作って spot の子に置く
+    /// (通信・操作のスクリプトを外すので、ネットワークには出ない。カメラの中心に写れ の開始前演出の人形でも使う)
+    /// </summary>
+    public static GameObject CreateDisplayModel(GameObject networkPrefab, Transform spot)
     {
         // 非アクティブの入れ物の下に作ると、Awake/OnEnable が走らない
         GameObject holder = new GameObject("ModelHolder");
