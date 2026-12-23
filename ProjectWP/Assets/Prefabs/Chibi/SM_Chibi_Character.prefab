@@ -386,4 +386,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerPunch
   ShowTopMostFoldoutHeaderGroup: 1
   animator: {fileID: 0}
-  punchCooldown: 0.7
+  punchCooldown: 0.4
+  hitDelay: 0.16
+  hitRange: 1.7
+  hitAngle: 60
+  knockbackDistance: 1.2
+  knockbackDuration: 0.3
+  stunDuration: 0.4
+  backHitAngle: 70

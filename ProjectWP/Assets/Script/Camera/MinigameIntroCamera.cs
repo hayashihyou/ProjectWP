@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -78,11 +78,13 @@ public class MinigameIntroCamera : MonoBehaviour
     private void OnEnable()
     {
         MinigameInfo.OnPhaseChanged += HandlePhaseChanged;
+        MinigameInfo.OnIntroSkipped += HandleIntroSkipped;
     }
 
     private void OnDisable()
     {
         MinigameInfo.OnPhaseChanged -= HandlePhaseChanged;
+        MinigameInfo.OnIntroSkipped -= HandleIntroSkipped;
     }
 
     private void LateUpdate()
@@ -129,6 +131,14 @@ public class MinigameIntroCamera : MonoBehaviour
                 }
                 break;
         }
+    }
+
+    // この端末でスキップされた(自分で押した、または全員が押し終わった):演出を止めて、すぐに定点位置に戻す(歓声も止まる)。
+    // ほかの人の画面では、その人が押すまで演出が続く
+    private void HandleIntroSkipped()
+    {
+        if (introRoutine == null && !waitingForIntro) return; // もう終わっている
+        ReturnToFixed();
     }
 
     private void StopIntro()

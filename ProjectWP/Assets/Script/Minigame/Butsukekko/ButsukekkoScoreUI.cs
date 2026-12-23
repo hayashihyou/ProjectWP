@@ -26,6 +26,16 @@ public class ButsukekkoScoreUI : MonoBehaviour
     [Tooltip("いない人の枠を隠すときに消すもの(Player1〜Player4 のパネル)。上から 1P, 2P, 3P, 4P の順")]
     [SerializeField] private GameObject[] panels = new GameObject[4];
 
+    [Header("スマホ・タブレットのときの並び")]
+    [Tooltip("スマホ・タブレットでは、点数パネルを全部画面の上に並べる(下の角はスティックとボタンで隠れるため)")]
+    [SerializeField] private bool moveToTopOnTouchDevice = true;
+
+    [Tooltip("上に並べるときの高さ(画面の上の端から。タイマーと同じ -38 にすると横一列にそろう)")]
+    [SerializeField] private float touchTopY = -38f;
+
+    [Tooltip("上に並べるときの横の位置(画面の真ん中から)。上から 1P, 2P, 3P, 4P の順。\n左右は PC のときと同じ側(1P・3P が左、2P・4P が右)。真ん中はタイマーがあるので空ける")]
+    [SerializeField] private float[] touchPanelX = { -335f, 335f, -215f, 215f };
+
     [Header("風で飛ばされる(画面の点数パネル)")]
     [Tooltip("飛んでいって消えるまでの秒数")]
     [SerializeField] private float blowSeconds = 0.9f;
@@ -66,6 +76,9 @@ public class ButsukekkoScoreUI : MonoBehaviour
 
     private void Awake()
     {
+        // スマホ・タブレットなら、先に上の並びにしておく(風で飛ばした後に戻す位置も、この並びになるように)
+        if (moveToTopOnTouchDevice && TouchInput.IsTouchDevice) { ApplyTouchLayout(); }
+
         panelGroups = new CanvasGroup[panels.Length];
         panelRects = new RectTransform[panels.Length];
         panelPositions = new Vector2[panels.Length];
@@ -83,6 +96,37 @@ public class ButsukekkoScoreUI : MonoBehaviour
             panelScales[i] = panelRects[i].localScale;
         }
     }
+
+    // 点数パネルを画面の上の端に横一列で並べる(スマホ・タブレットのときだけ)。
+    // 画面の縦横比が変わっても上の端にくっつくように、基準(アンカー)を画面の上の真ん中にする。
+    // スマホのノッチ(画面の左右)にかかるときは、その分だけ内側へ寄せる
+    private void ApplyTouchLayout()
+    {
+        const float PanelHalfWidth = 50f; // 点数パネル(scoreBack)の幅 100 の半分
+        const float EdgeGap = 8f;         // 画面の端とのすき間
+
+        RectTransform canvasRect = transform as RectTransform;
+        float halfWidth = canvasRect != null && canvasRect.rect.width > 0f ? canvasRect.rect.width * 0.5f : 400f;
+
+        // ノッチで隠れる幅(画面のピクセル → Canvas の基準の大きさに直す)
+        Rect safe = Screen.safeArea;
+        float toCanvas = Screen.width > 0 ? (halfWidth * 2f) / Screen.width : 1f;
+        float leftInset = Mathf.Max(0f, safe.xMin) * toCanvas;
+        float rightInset = Mathf.Max(0f, Screen.width - safe.xMax) * toCanvas;
+        float minX = -halfWidth + leftInset + PanelHalfWidth + EdgeGap;
+        float maxX = halfWidth - rightInset - PanelHalfWidth - EdgeGap;
+
+        for (int i = 0; i < panels.Length && i < touchPanelX.Length; i++)
+        {
+            if (panels[i] == null) { continue; }
+            RectTransform rect = (RectTransform)panels[i].transform;
+            rect.anchorMin = new Vector2(0.5f, 1f);
+            rect.anchorMax = new Vector2(0.5f, 1f);
+            float x = minX <= maxX ? Mathf.Clamp(touchPanelX[i], minX, maxX) : touchPanelX[i];
+            rect.anchoredPosition = new Vector2(x, touchTopY);
+        }
+    }
+
 
     private void OnEnable()
     {

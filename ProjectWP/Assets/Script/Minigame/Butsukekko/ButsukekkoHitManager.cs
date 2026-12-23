@@ -132,7 +132,12 @@ public class ButsukekkoHitManager : NetworkBehaviour
     /// ボールの位置で、誰かに当たったか調べる(サーバーのみ。ButsukekkoBall から呼ばれる)。
     /// 投げた本人と、無敵中の人には当たらない。当たったら true と、その人の枠番号を返す
     /// </summary>
-    public bool ServerFindHit(Vector3 ballPosition, int throwerSlot, out int hitSlot)
+    /// <summary>
+    /// ボールの位置で、誰かに当たったか調べる(サーバーのみ。ButsukekkoBall から呼ばれる)。
+    /// ボールの大きさ(ballRadius)の分だけ判定を広げるので、ボールの端が体に触れたら当たりになる。
+    /// 投げた本人と、無敵中の人には当たらない。当たったら true と、その人の枠番号を返す
+    /// </summary>
+    public bool ServerFindHit(Vector3 ballPosition, float ballRadius, int throwerSlot, out int hitSlot)
     {
         hitSlot = -1;
         if (!IsServer) { return false; }
@@ -143,7 +148,7 @@ public class ButsukekkoHitManager : NetworkBehaviour
             if (target.Slot < 0 || target.Slot == throwerSlot) { continue; }
             if (Time.time < target.InvincibleUntil) { continue; } // 無敵中
 
-            if (IsInsideBody(target.Feet, ballPosition))
+            if (IsInsideBody(target.Feet, ballPosition, ballRadius))
             {
                 hitSlot = target.Slot;
                 return true;
@@ -347,13 +352,16 @@ public class ButsukekkoHitManager : NetworkBehaviour
     }
 
     // 足元から見て、点が体(円柱)の中に入っているか
-    private bool IsInsideBody(Vector3 feet, Vector3 point)
+    // 足元から見て、ボール(中心 point・半径 ballRadius)が体(円柱)に触れているか。
+    // 円柱をボールの半径の分だけ横にも上下にも広げて、そこにボールの中心が入っているかで調べる
+    private bool IsInsideBody(Vector3 feet, Vector3 point, float ballRadius)
     {
         float height = point.y - feet.y;
-        if (height < -0.1f || height > bodyHeight) { return false; }
+        if (height < -0.1f - ballRadius || height > bodyHeight + ballRadius) { return false; }
 
+        float reach = hitRadius + ballRadius;
         Vector2 flat = new Vector2(point.x - feet.x, point.z - feet.z);
-        return flat.sqrMagnitude <= hitRadius * hitRadius;
+        return flat.sqrMagnitude <= reach * reach;
     }
 
     private static void SetLocalHeight(Transform root, string childName, float height)

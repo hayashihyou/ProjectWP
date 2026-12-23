@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 /// <summary>
 /// みんなでぶつけっこ : ステージのボールを拾って相手に投げる。
@@ -30,6 +30,10 @@ public class ButsukekkoMinigame : MinigameBase
 
     // このミニゲームの種類(MinigameType に追加済みの Butsukekko を返す)
     public override MinigameType Type => MinigameType.Butsukekko;
+
+    // 1位の喜びアニメーションは、フィニッシュの直後ではなく、ゲーム終了で点数を見せた後に再生する
+    // (風で点数を隠しているので、点数が出てから喜ぶ方が、誰が勝ったか分かりやすい)
+    protected override bool CelebrateWinnerAfterGameEnd => true;
 
 
     private void Awake()
