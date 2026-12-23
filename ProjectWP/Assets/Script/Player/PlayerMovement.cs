@@ -76,7 +76,7 @@ public class PlayerMovement : MonoBehaviour
     // 現在の入力を取得する
     private void ReadInput()
     {
-        if(isMovementLocked || IsStunned)
+        if(isMovementLocked || IsStunned || IsBlockedByMinigamePhase)
         {
             moveInput = Vector2.zero;
             return;
@@ -96,6 +96,14 @@ public class PlayerMovement : MonoBehaviour
     {
         isMovementLocked = locked;
     }
+
+    /// <summary>
+    /// ミニゲームの進行の都合で動けないか。
+    /// ミニゲーム中は、プレイ中(Playing)以外は動かせない
+    /// (シーンが明るくなるのを待つ間・イントロ・ラウンド表示・準備確認・カウントダウン・終わった後の演出で、動き回れないように)。
+    /// ミニゲームの外(ロビーなど)では、これまでどおり動ける
+    /// </summary>
+    public static bool IsBlockedByMinigamePhase => MinigameInfo.IsActive && MinigameInfo.Phase != MinigamePhase.Playing;
 
     /// <summary>怯んでいる(殴られた直後で操作できない)か</summary>
     public bool IsStunned => Time.time < stunEndTime;

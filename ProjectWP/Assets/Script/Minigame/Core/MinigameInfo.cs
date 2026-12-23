@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Unity.Netcode;
 
@@ -240,6 +240,25 @@ public static class MinigameInfo
     }
 
 
+    // ==================== イントロのスキップ ====================
+
+    /// <summary>今イントロ演出(最初のカメラ)を飛ばせるか(Phase が Intro で、この端末ではまだ飛ばしていない)</summary>
+    public static bool CanSkipIntro => Phase == MinigamePhase.Intro && !IntroSkipped && HasLocalPlayer;
+
+    /// <summary>この端末でイントロが飛ばされたか(自分で押した、または全員が押し終わった)</summary>
+    public static bool IntroSkipped { get; private set; }
+
+    /// <summary>
+    /// イントロ演出を飛ばす。押した人(この端末)の画面だけ、すぐに飛ぶ(ほかの人の演出はそのまま続く)。
+    /// サーバーにも押したことを知らせ、参加している全員が押し終わったら進行も早めに次へ進む。Phase が Intro のときだけ有効
+    /// </summary>
+    public static void SendSkipIntro()
+    {
+        if (!IsActive || !CanSkipIntro) { return; }
+        RaiseIntroSkipped(); // 自分の画面だけ先に飛ばす(カメラが定点に戻る)
+        current.SendSkipIntro();
+    }
+
     // ==================== 出来事(イベント) ====================
 
     /// <summary>フェーズが変わった(新しいフェーズ, 今のラウンド)。どのフェーズも、一瞬で過ぎた場合でも必ず1回ずつ届く。演出の開始のきっかけに使える</summary>
@@ -287,12 +306,16 @@ public static class MinigameInfo
     /// <summary>全員の「準備OK」がそろった。例: ReadyUI を消す</summary>
     public static event Action OnAllPlayersReady;
 
+    /// <summary>この端末でイントロ演出が飛ばされた(自分で押した、または全員が押し終わった。1回のイントロで1回だけ届く)。例: カメラを定点に戻す</summary>
+    public static event Action OnIntroSkipped;
+
 
     // ==================== ここから下は MinigameBase だけが使う ====================
 
     internal static void Register(MinigameBase game)
     {
         current = game;
+        IntroSkipped = false;
     }
 
     internal static void Unregister(MinigameBase game)
@@ -315,6 +338,8 @@ public static class MinigameInfo
         OnNextChosen = null;
         OnPlayerReady = null;
         OnAllPlayersReady = null;
+        OnIntroSkipped = null;
+        IntroSkipped = false;
         ReadyUiShowServerTime = -1;
         ReadyUiHideServerTime = -1;
     }
@@ -335,6 +360,12 @@ public static class MinigameInfo
     internal static void RaiseCustomEvent(string eventName, MinigameValue value, int slot) => OnCustomEvent?.Invoke(eventName, value, slot);
     internal static void RaiseNextChosen(MinigameNextAction action) => OnNextChosen?.Invoke(action);
     internal static void RaisePlayerReady(int slot) => OnPlayerReady?.Invoke(slot);
+    internal static void RaiseIntroSkipped()
+    {
+        if (IntroSkipped) { return; } // 自分で先に飛ばしていれば、全員分の知らせが来ても2回目は出さない
+        IntroSkipped = true;
+        OnIntroSkipped?.Invoke();
+    }
     internal static void SetReadyUiShowTime(double showServerTime)
     {
         ReadyUiShowServerTime = showServerTime;

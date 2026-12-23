@@ -15,7 +15,7 @@ using Unity.Netcode;
 /// ・拳が伸びきる瞬間(hitDelay 秒後)に、目の前の相手に当たったかを殴った本人のPCで調べる
 ///
 /// 【殴られた側】
-/// ・全員の画面で怯みアニメーション(Hit)を再生する
+/// ・全員の画面で怯みアニメーションを再生する(正面からなら Hit、後ろからなら HitBack)
 /// ・ノックバック(殴られた方向へ少し下がる)と操作不能になる(向きは変えない)。これはそのキャラクターを操作している本人のPCだけで行う
 ///   (位置は所有者主導の NetworkTransform で他の人へ届くため)
 ///
@@ -32,7 +32,13 @@ public class PlayerPunch : NetworkBehaviour
     private const string PunchActionName = "Confirm";
 
     private static readonly int PunchHash = Animator.StringToHash("Punch");
+
+    // パンチはトリガーではなく、ステートを直接再生する(1回呼ぶと必ず1回だけ再生される)
+    private const string UpperBodyLayerName = "UpperBody_Action";
+    private static readonly int PunchStateHash = Animator.StringToHash("Punch");
+    private const float PunchFadeSeconds = 0.05f;
     private static readonly int HitHash = Animator.StringToHash("Hit");
+    private static readonly int HitBackHash = Animator.StringToHash("HitBack");
 
     // 当たり判定で相手を探すための、今いるプレイヤーの一覧
     private static readonly List<PlayerPunch> allPlayers = new List<PlayerPunch>();
@@ -49,27 +55,30 @@ public class PlayerPunch : NetworkBehaviour
 
     [Header("クールタイム(秒)")]
     [Tooltip("一度殴ってから、次に殴れるようになるまでの時間")]
-    [SerializeField] private float punchCooldown = 0.7f;
+    [SerializeField] private float punchCooldown = 0.4f;
 
     [Header("当たり判定")]
     [Tooltip("ボタンを押してから拳が当たるまでの時間(パンチのアニメーションで腕が伸びきる瞬間)")]
     [SerializeField] private float hitDelay = 0.16f;
 
     [Tooltip("パンチが届く距離(自分の中心から相手の中心まで)")]
-    [SerializeField] private float hitRange = 1.3f;
+    [SerializeField] private float hitRange = 1.7f;
 
     [Tooltip("正面から左右何度までを当たりにするか")]
     [SerializeField] private float hitAngle = 60f;
 
     [Header("殴られたとき")]
     [Tooltip("後ろに下がる距離")]
-    [SerializeField] private float knockbackDistance = 0.8f;
+    [SerializeField] private float knockbackDistance = 1.2f;
 
     [Tooltip("後ろに下がりきるまでの時間(最初が速く、だんだん止まる)")]
-    [SerializeField] private float knockbackDuration = 0.25f;
+    [SerializeField] private float knockbackDuration = 0.3f;
 
     [Tooltip("怯んで操作できない時間(移動もパンチもできない)")]
     [SerializeField] private float stunDuration = 0.4f;
+
+    [Tooltip("殴られた人の「真後ろ」から左右何度までを、後ろから殴られたことにするか(後ろからなら HitBack を再生する)")]
+    [SerializeField] private float backHitAngle = 70f;
 
     private PlayerInput playerInput;
     private PlayerMovement playerMovement;
@@ -113,6 +122,9 @@ public class PlayerPunch : NetworkBehaviour
         if (playerInput == null || !playerInput.enabled) return;
 
         if (IsConfirmUsedByMinigame()) return;
+
+        // ミニゲーム中は、プレイ中(Playing)以外は殴れない(動けない間に殴られて、ノックバックで動かされないように)
+        if (PlayerMovement.IsBlockedByMinigamePhase) return;
 
         if (!WasPunchPressedThisFrame()) return;
 
@@ -174,12 +186,26 @@ public class PlayerPunch : NetworkBehaviour
         PlayPunch();
     }
 
+    // パンチを1回再生する。
+    // 以前はトリガー(SetTrigger)で再生していたが、トリガーはすぐに使われないと残り続け、
+    // パンチの終わり際に押したときや、通信で「パンチした」が2つ続けて届いたときに、遅れてもう1回出ていた。
+    // ステートを直接頭から再生すれば、呼んだ瞬間に1回だけ出て、後に残らない
     private void PlayPunch()
     {
         Punched?.Invoke(this);
 
         if (animator == null) return;
-        animator.SetTrigger(PunchHash);
+
+        int layer = animator.GetLayerIndex(UpperBodyLayerName);
+        if (layer < 0)
+        {
+            // レイヤーが見つからない(別の Animator を使っている)ときは、今までどおりトリガーで再生する
+            animator.SetTrigger(PunchHash);
+            return;
+        }
+
+        animator.ResetTrigger(PunchHash); // 古いトリガーが残っていたら消す
+        animator.CrossFadeInFixedTime(PunchStateHash, PunchFadeSeconds, layer, 0f);
     }
 
     // ===== 当たり判定(殴った本人のPCで行う) =====
@@ -215,34 +241,48 @@ public class PlayerPunch : NetworkBehaviour
 
     private void ReceiveHit(Vector3 direction)
     {
+        // 後ろから殴られたかは、殴った本人のPCで決めて全員に送る(端末ごとに向きが少しずれても、全員同じアニメーションになるように)
+        bool fromBehind = IsFromBehind(direction);
+
         if (IsSpawned)
         {
-            HitRpc(direction);
+            HitRpc(direction, fromBehind);
         }
         else
         {
             // オンライン接続していない(Test_Player などで直接置いた)ときは、その場で反映する
-            ApplyHit(direction);
+            ApplyHit(direction, fromBehind);
         }
+    }
+
+    // 飛ばされる向き(殴った人 → 殴られた人)が、殴られた人の正面と同じ向きなら、後ろから殴られている
+    private bool IsFromBehind(Vector3 direction)
+    {
+        Vector3 forward = transform.forward;
+        forward.y = 0f;
+        direction.y = 0f;
+        if (forward.sqrMagnitude < 0.0001f || direction.sqrMagnitude < 0.0001f) return false;
+        return Vector3.Angle(forward, direction) <= backHitAngle;
     }
 
     // ===== 殴られた側 =====
 
     // 全員の画面で怯みを再生し、操作している本人のPCだけノックバックさせる
     [Rpc(SendTo.Everyone)]
-    private void HitRpc(Vector3 direction)
+    private void HitRpc(Vector3 direction, bool fromBehind)
     {
-        ApplyHit(direction);
+        ApplyHit(direction, fromBehind);
     }
 
-    private void ApplyHit(Vector3 direction)
+    private void ApplyHit(Vector3 direction, bool fromBehind)
     {
-        HitReceived?.Invoke(this, direction);
-
         if (animator != null)
         {
             animator.ResetTrigger(PunchHash); // 殴ろうとしていた入力は取り消す
-            animator.SetTrigger(HitHash);
+
+            // 正面からなら Hit(頭が後ろにのけぞって怯む)、後ろからなら HitBack(前につんのめって腕が前に投げ出される)
+            animator.ResetTrigger(fromBehind ? HitHash : HitBackHash);
+            animator.SetTrigger(fromBehind ? HitBackHash : HitHash);
         }
 
         // 殴られたら、自分のパンチの当たり判定は取り消す(怯みながら当たらないように)

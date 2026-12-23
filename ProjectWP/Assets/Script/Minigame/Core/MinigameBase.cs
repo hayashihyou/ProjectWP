@@ -196,6 +196,13 @@ public abstract class MinigameBase : NetworkBehaviour
     // 進行役をもう始めたか(サーバーだけが使う)。「準備できた」と「誰かが抜けた」が重なっても、2回始めないようにする
     private bool gameStarted;
 
+    // イントロ演出(最初のカメラ)を、サーバーの進行として飛ばしたか(サーバーだけが使う)。
+    // スキップは押した人の画面だけで先に飛ぶ。参加している全員が押し終わったときだけ true になり、次へ早めに進む
+    private bool serverIntroSkipped;
+
+    // このイントロでスキップを押した端末(サーバーだけが使う)
+    private readonly HashSet<ulong> serverIntroSkippedClients = new HashSet<ulong>();
+
     // 次のラウンドの始めに CPU が引き継ぐ枠番号(サーバーだけが使う)
     private readonly HashSet<int> pendingCpuSlots = new HashSet<int>();
 
@@ -460,6 +467,8 @@ public abstract class MinigameBase : NetworkBehaviour
         }
 
         // イントロ演出(最初の1回だけ)
+        serverIntroSkipped = false;
+        serverIntroSkippedClients.Clear();
         ServerSetPhase(MinigamePhase.Intro);
         await OnServerIntroAsync(ct);
 
@@ -505,7 +514,8 @@ public abstract class MinigameBase : NetworkBehaviour
             roundEndServerTime.Value = -1;
 
             // 最後のラウンドなら、フィニッシュの後に1位のキャラクターを喜ばせて、終わるまで待つ
-            if (round == totalRounds)
+            // (CelebrateWinnerAfterGameEnd が true のミニゲームは、ここでは喜ばせず、ゲーム終了演出で点数を見せた後に喜ばせる)
+            if (round == totalRounds && !CelebrateWinnerAfterGameEnd)
             {
                 await ServerRunWinnerCelebrationAsync(ct);
             }
@@ -535,7 +545,16 @@ public abstract class MinigameBase : NetworkBehaviour
 
         // ゲーム終了演出(例: 全員の結果を一斉に見せる)
         ServerSetPhase(MinigamePhase.GameEnd); // 暗くする設定のときは、もう GameEnd になっている(同じ値なら何も起きない)
-        await OnServerGameEndAsync(ct);
+        if (CelebrateWinnerAfterGameEnd)
+        {
+            // 点数を一斉に見せてから、1位を喜ばせる。ゲーム終了演出の秒数と同時に進めるので、全体の長さは変わらない
+            // (喜びの方が長ければ、喜び終わるまでリザルトに進まない)
+            await UniTask.WhenAll(OnServerGameEndAsync(ct), ServerCelebrateAfterGameEndAsync(ct));
+        }
+        else
+        {
+            await OnServerGameEndAsync(ct);
+        }
 
         // リザルトの前も暗くする設定なら、暗い間にリザルトにして、背景ができてから明るくする
         bool fadeToResult = fadeOnRoundReset && fadeBeforeResult;
@@ -557,6 +576,26 @@ public abstract class MinigameBase : NetworkBehaviour
     }
 
     // ---------- 1位の喜びアニメーション ----------
+
+    /// <summary>
+    /// 1位の喜びアニメーションを、ゲーム終了演出(GameEnd。例: 隠していた点数を一斉に見せる)の後に再生するか。
+    /// false(初期値) = 最後のラウンドのフィニッシュ演出の直後(今までどおり)。
+    /// 点数を見せてから喜ばせたいミニゲームで override して true を返す
+    /// </summary>
+    protected virtual bool CelebrateWinnerAfterGameEnd => false;
+
+    /// <summary>
+    /// CelebrateWinnerAfterGameEnd が true のとき、ゲーム終了演出が始まってから喜び始めるまでの秒数
+    /// (点数が出たのを見てもらう間)
+    /// </summary>
+    protected virtual float WinnerCelebrationDelayAfterGameEnd => 0.8f;
+
+    // ゲーム終了演出で点数を見せてから、1位を喜ばせる(サーバーで呼ばれる)
+    private async UniTask ServerCelebrateAfterGameEndAsync(CancellationToken ct)
+    {
+        await ServerWaitSecondsAsync(WinnerCelebrationDelayAfterGameEnd, ct);
+        await ServerRunWinnerCelebrationAsync(ct);
+    }
 
     // 1位のキャラクターに喜びアニメーションを再生させ、終わるまで待つ(サーバーで、最後のラウンドのフィニッシュ演出の後に呼ばれる)
     private async UniTask ServerRunWinnerCelebrationAsync(CancellationToken ct)
@@ -928,9 +967,11 @@ public abstract class MinigameBase : NetworkBehaviour
             await UniTask.Delay(TimeSpan.FromSeconds(startSignalLeadSeconds), cancellationToken: ct);
         }
         // ラウンド制限時間を計算
-        if(roundTimeLimit > 0)
+        // (ミニゲームごとにラウンドで変えたいときは GetServerRoundTimeLimit を override する)
+        float timeLimit = GetServerRoundTimeLimit(currentRound.Value);
+        if(timeLimit > 0)
         {
-            roundEndServerTime.Value = NetworkManager.ServerTime.Time + roundTimeLimit;
+            roundEndServerTime.Value = NetworkManager.ServerTime.Time + timeLimit;
         }
         else
         {
@@ -1262,6 +1303,62 @@ public abstract class MinigameBase : NetworkBehaviour
         PlayerActionRpc(new FixedString64Bytes(actionName), value, NetworkManager.ServerTime.Time);
     }
 
+    // ---------- イントロのスキップ(端末 → サーバー → 全員) ----------
+
+    /// <summary>
+    /// イントロ演出(最初のカメラ)を飛ばすようサーバーに頼む(どの端末からでも呼べる)。Phase が Intro のときだけ有効。
+    /// 押した人の画面だけ先に飛ぶ(MinigameInfo.SendSkipIntro が自分で飛ばす)。全員が押し終わったら、進行も早めに次へ進む。
+    /// UI や入力のスクリプトからは MinigameInfo.SendSkipIntro で呼べる
+    /// </summary>
+    public void SendSkipIntro()
+    {
+        if (!IsSpawned) { return; }
+        SkipIntroRpc();
+    }
+
+    [Rpc(SendTo.Server)]
+    private void SkipIntroRpc(RpcParams rpcParams = default)
+    {
+        if (Phase != MinigamePhase.Intro || serverIntroSkipped) { return; }
+
+        // 参加しているプレイヤーからの合図だけ受け付ける
+        ulong senderId = rpcParams.Receive.SenderClientId;
+        bool isPlayer = false;
+        for (int i = 0; i < players.Count; i++)
+        {
+            if (players[i].ClientId == senderId && !players[i].IsCpu) { isPlayer = true; break; }
+        }
+        if (!isPlayer) { return; }
+
+        // 押した人の画面は、押した時点で自分で飛ばしている(MinigameInfo.SendSkipIntro)。
+        // ここでは誰が押したかを覚えておき、参加している全員が押し終わったときだけ、進行を早める
+        serverIntroSkippedClients.Add(senderId);
+        if (!ServerAllPlayersSkippedIntro()) { return; }
+
+        serverIntroSkipped = true;
+        IntroSkippedRpc();
+    }
+
+    // 参加している人(CPU と抜けた人を除く)が、全員スキップを押したか(サーバーのみ)
+    private bool ServerAllPlayersSkippedIntro()
+    {
+        for (int i = 0; i < players.Count; i++)
+        {
+            MinigamePlayerState p = players[i];
+            if (p.IsCpu || !p.IsConnected) { continue; }
+            if (!serverIntroSkippedClients.Contains(p.ClientId)) { return false; }
+        }
+        return true;
+    }
+
+    // 全員がスキップしたことを全員に知らせる(全員の端末で実行)。すでに自分で飛ばしている端末では何も起きない
+    [Rpc(SendTo.Everyone)]
+    private void IntroSkippedRpc()
+    {
+        Debug.Log("[MinigameBase]イントロがスキップされた");
+        MinigameInfo.RaiseIntroSkipped();
+    }
+
     // 行動を受け取る(サーバーで実行)。誰が送ったかは送信元のIDで決める(引数で「何P」を送らせないので、なりすましができない)
     [Rpc(SendTo.Server)]
     private void PlayerActionRpc(FixedString64Bytes actionName, MinigameValue value, double pressedServerTime, RpcParams rpcParams = default)
@@ -1344,7 +1441,7 @@ public abstract class MinigameBase : NetworkBehaviour
     // 待っている間はフェーズが Playing ではないので、プレイヤーは操作できない(CanControl = false)
 
     /// <summary>イントロ演出(最初の1回だけ)。これが終わるまで、最初のラウンドは始まらない(サーバーのみ)</summary>
-    protected virtual UniTask OnServerIntroAsync(CancellationToken ct) => ServerWaitSecondsAsync(introSeconds, ct);
+    protected virtual UniTask OnServerIntroAsync(CancellationToken ct) => ServerWaitIntroSecondsAsync(introSeconds, ct);
 
     /// <summary>ラウンド開始演出(毎ラウンド、カウントダウンの前)。例: 目標を見せる(サーバーのみ)</summary>
     protected virtual UniTask OnServerRoundIntroAsync(int round, CancellationToken ct) => ServerWaitSecondsAsync(roundIntroSeconds, ct);
@@ -1361,6 +1458,25 @@ public abstract class MinigameBase : NetworkBehaviour
         if (seconds <= 0f) { return UniTask.CompletedTask; }
         return UniTask.Delay(TimeSpan.FromSeconds(seconds), cancellationToken: ct);
     }
+
+    /// <summary>
+    /// イントロ演出用の待ち。指定した秒数だけ待つが、参加している全員がスキップを押したらすぐに終わる(OnServerIntroAsync の中で使う)
+    /// </summary>
+    protected async UniTask ServerWaitIntroSecondsAsync(float seconds, CancellationToken ct)
+    {
+        if (seconds <= 0f || serverIntroSkipped) { return; }
+        float endTime = Time.time + seconds;
+        await UniTask.WaitUntil(() => serverIntroSkipped || Time.time >= endTime, cancellationToken: ct);
+    }
+
+    /// <summary>イントロ演出がスキップされたか(サーバーのみ)</summary>
+    protected bool ServerIntroSkipped => serverIntroSkipped;
+
+    /// <summary>
+    /// そのラウンドの制限時間(秒)。0 以下なら制限なし(サーバーのみ。カウントダウンが終わってプレイが始まる直前に呼ばれる)。
+    /// 何も書かなければインスペクターの Round Time Limit。ラウンドごとに変えたいときは override する
+    /// </summary>
+    protected virtual float GetServerRoundTimeLimit(int round) => roundTimeLimit;
 
     // ネットワークに出てきたとき、全員の端末で呼ばれる。窓口に登録し、「準備できた」を送る
     public override void OnNetworkSpawn()

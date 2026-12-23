@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
@@ -97,7 +97,8 @@ public class CameraCenterMinigame : MinigameBase
         }
 
         // 全員の画面で少し遅れて動くので、0.5秒の余裕を持たせる
-        await ServerWaitSecondsAsync(introCamera.TotalSeconds + 0.5f, ct);
+        // 誰かがスキップを押したら、すぐに次へ進む
+        await ServerWaitIntroSecondsAsync(introCamera.TotalSeconds + 0.5f, ct);
     }
 
     // ラウンド表示(毎ラウンド、スタートの前)

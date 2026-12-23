@@ -1,4 +1,4 @@
-using TMPro;
+﻿using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -40,14 +40,19 @@ public class MobileTouchControls : MonoBehaviour
     private const float StickMaxTravel = 110f;  // つまみが動ける距離
     private const float StickDeadZone = 0.12f;  // これより小さい傾きは 0 にする
 
-    private const float ButtonSizeLarge = 330f;  // ボタンだけのとき(ストップ)
+    private const float ButtonSizeLarge = 280f;  // ボタンだけのとき(ストップ)
     private const float ButtonSizeNormal = 250f; // スティックと一緒のとき
     private const float ButtonHitScale = 1.25f;   // 見た目より少し広く当たりにする
 
     // 画面の左下・右下からの位置
     private static readonly Vector2 StickHome = new Vector2(280f, 270f);
     private static readonly Vector2 ButtonHome = new Vector2(-280f, 270f);
-    private static readonly Vector2 LargeButtonHome = new Vector2(-320f, 300f);
+    private static readonly Vector2 ButtonAnchor = new Vector2(1f, 0f); // スティックと一緒のとき:右下を基準にする
+
+    // ストップボタン:画面の右端・縦の真ん中を基準にして、少し上に置く
+    // (右下だと 4P の机のストップウォッチと重なるため。4P の頭より上、テレビより右の空いている所)
+    private static readonly Vector2 LargeButtonAnchor = new Vector2(1f, 0.5f);
+    private static readonly Vector2 LargeButtonHome = new Vector2(-210f, 120f);
 
     private const int MouseTouchId = -100; // エディタでマウスを指の代わりにするときの番号
     private const int NoTouch = int.MinValue;
@@ -170,6 +175,8 @@ public class MobileTouchControls : MonoBehaviour
 
         float size = useStick ? ButtonSizeNormal : ButtonSizeLarge;
         actionButton.sizeDelta = new Vector2(size, size);
+        Vector2 anchor = useStick ? ButtonAnchor : LargeButtonAnchor;
+        actionButton.anchorMin = actionButton.anchorMax = anchor;
         actionButton.anchoredPosition = useStick ? ButtonHome : LargeButtonHome;
 
         switch (newMode)
@@ -177,7 +184,7 @@ public class MobileTouchControls : MonoBehaviour
             case ControlMode.StopButton:
                 actionLabel.text = "ストップ";
                 actionFill.color = new Color(0.93f, 0.27f, 0.27f, 0.9f);
-                actionLabel.fontSize = 72f;
+                actionLabel.fontSize = 64f;
                 break;
             case ControlMode.MoveAndThrow:
                 actionLabel.text = "なげる";

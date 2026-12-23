@@ -9,15 +9,29 @@ using UnityEngine.PlayerLoop;
 /// </summary>
 public class TometeJustMinigame : MinigameBase
 {
-    [Header("ストップウォッチ")]
-    [Tooltip("目標の秒数の最小値。毎ラウンド、最小～最大の間から刻みごとにランダムに決める。最小と最大を同じにすると固定になる")]
+    [Header("ストップウォッチ(目標の秒数)")]
+    [Tooltip("長い目標を出すラウンド(1から数える)。このラウンドだけ下の「長い目標」の範囲、それ以外は「短い目標」の範囲から決める")]
+    [SerializeField, Min(1)] private int longTargetRound = 3;
+
+    [Tooltip("短い目標(長い目標のラウンド以外)の最小値。1ケタの秒数にする")]
+    [SerializeField] private float shortMinTargetSeconds = 3f;
+
+    [Tooltip("短い目標の最大値")]
+    [SerializeField] private float shortMaxTargetSeconds = 9.5f;
+
+    [Tooltip("長い目標の最小値。毎ラウンド、最小～最大の間から刻みごとにランダムに決める。最小と最大を同じにすると固定になる")]
     [SerializeField] private float minTargetSeconds = 7.5f;
 
-    [Tooltip("目標の秒数の最大値")]
+    [Tooltip("長い目標の最大値")]
     [SerializeField] private float maxTargetSeconds = 15f;
 
     [Tooltip("目標の秒数の刻み。0.5 なら 7.5, 8.0, 8.5 … のどれかになる")]
     [SerializeField] private float targetStepSeconds = 0.5f;
+
+    [Header("ストップウォッチ(制限時間)")]
+    [Tooltip("止めなかったときに、目標の何秒後で時間切れにするか。制限時間 = 目標 + この秒数(ラウンドごとに変わる)。" +
+             "0 以下にすると、MinigameBase の Round Time Limit を使う")]
+    [SerializeField] private float timeUpAfterTargetSeconds = 5f;
 
     [Header("途中で抜けた人")]
     [Tooltip("途中で抜けた人の誤差(秒)。抜けたラウンドから最後のラウンドまで、毎ラウンドこの誤差になる。" +
@@ -58,12 +72,12 @@ public class TometeJustMinigame : MinigameBase
             return;
         }
 
-        // カメラがテレビに着くまで待ってから出す
-        await ServerWaitSecondsAsync(introCamera.MonitorArriveSeconds, ct);
+        // カメラがテレビに着くまで待ってから出す(誰かがスキップを押したら、待つのをやめてすぐ出す)
+        await ServerWaitIntroSecondsAsync(introCamera.MonitorArriveSeconds, ct);
         SendTarget();
 
-        // カメラが定点に戻りきるまで待つ(全員の画面で少し遅れて動くので、0.5秒の余裕を持たせる)
-        await ServerWaitSecondsAsync(introCamera.TotalSeconds - introCamera.MonitorArriveSeconds + 0.5f, ct);
+        // カメラが定点に戻りきるまで待つ(全員の画面で少し遅れて動くので、0.5秒の余裕を持たせる)。スキップされていればすぐ終わる
+        await ServerWaitIntroSecondsAsync(introCamera.TotalSeconds - introCamera.MonitorArriveSeconds + 0.5f, ct);
     }
 
     // ラウンド開始演出
@@ -97,11 +111,16 @@ public class TometeJustMinigame : MinigameBase
     // 目標の秒数を決めて、情報として全員に同期する(テレビに出すのは SendTarget)
     private void PickTarget(int round)
     {
-        // 最小から最大までに、刻みが何個入るか(例: 7.5～15 を 0.5 刻み → 15個。7.5 自身を入れて16通り)
-        int steps = targetStepSeconds > 0f ? Mathf.FloorToInt((maxTargetSeconds - minTargetSeconds) / targetStepSeconds + 0.001f) : 0;
+        // 長い目標のラウンド(3ラウンド目)だけ長い範囲、それ以外は1ケタの短い範囲から選ぶ
+        bool isLong = round == longTargetRound;
+        float min = isLong ? minTargetSeconds : shortMinTargetSeconds;
+        float max = isLong ? maxTargetSeconds : shortMaxTargetSeconds;
+
+        // 最小から最大までに、刻みが何個入るか(例: 3～9.5 を 0.5 刻み → 13個。3 自身を入れて14通り)
+        int steps = targetStepSeconds > 0f ? Mathf.FloorToInt((max - min) / targetStepSeconds + 0.001f) : 0;
 
         // int の Random.Range は最大の値を含まないので、+1して最大も選ばれるようにする
-        targetSeconds = minTargetSeconds + Random.Range(0, Mathf.Max(0, steps) + 1) * targetStepSeconds;
+        targetSeconds = min + Random.Range(0, Mathf.Max(0, steps) + 1) * targetStepSeconds;
         ServerSetInfo(TargetInfoName, targetSeconds);
         Debug.Log($"[Stopwatch]ラウンド{round}の目標：{targetSeconds}秒");
     }
@@ -113,6 +132,14 @@ public class TometeJustMinigame : MinigameBase
         ServerSendEvent(TargetEventName, targetSeconds);
     }
 
+
+    // そのラウンドの制限時間。止めなかった人は「目標 + timeUpAfterTargetSeconds 秒」で時間切れになる
+    // (目標は RoundIntro で決まっていて、これはカウントダウンの後に呼ばれる)
+    protected override float GetServerRoundTimeLimit(int round)
+    {
+        if (timeUpAfterTargetSeconds <= 0f) { return base.GetServerRoundTimeLimit(round); }
+        return targetSeconds + timeUpAfterTargetSeconds;
+    }
 
     // ボタンが押されたとき(プレイ中だけ届く。一度止めた人は2回目は基盤が止めるので届かない)
     protected override void OnServerPlayerAction(int slot, string actionName, MinigameValue value, double pressedServerTime)
