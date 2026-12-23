@@ -66,6 +66,16 @@ public class PunchHitEffect : MonoBehaviour
         if (effect != null) effect.Play(player.transform.position, direction);
     }
 
+    /// <summary>
+    /// PlayerPunch を使わずにエフェクトだけを出す(開始前演出の人形など)。
+    /// victimPosition = 殴られた人の足元、direction = 殴った人から殴られた人へ向かう向き。
+    /// </summary>
+    public static void PlayAt(Vector3 victimPosition, Vector3 direction)
+    {
+        PunchHitEffect effect = GetInstance();
+        if (effect != null) effect.Play(victimPosition, direction);
+    }
+
     private static PunchHitEffect GetInstance()
     {
         if (instance != null || loadFailed) return instance;
