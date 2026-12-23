@@ -49,6 +49,7 @@ public class MinigameReadyUI : MonoBehaviour
         [NonSerialized] public float baseContentX; // 置いたときの横の位置
         [NonSerialized] public Vector2 rowPosition; // 横並びにしたときの位置(キャラクターが見つからないときに使う)
         [NonSerialized] public PlayerSlot player;  // ついていくキャラクター
+        [NonSerialized] public float uiScale;      // 端末ごとの倍率(DeviceUiScale)。0 = まだ調べていない
     }
 
     [Header("表示")]
@@ -294,6 +295,12 @@ public class MinigameReadyUI : MonoBehaviour
 
         if (canvasRoot != null) canvasRoot.SetActive(true);
 
+        // 表示した時点で DeviceUiScale が大きさを決めているので、間隔・画面の端の余白に使う倍率を覚えておく
+        foreach (PlayerPanel panel in panels)
+        {
+            if (panel != null && panel.content != null && panel.uiScale <= 0f) panel.uiScale = Mathf.Abs(panel.content.localScale.x);
+        }
+
         foreach (PlayerPanel panel in panels)
         {
             if (panel == null) continue;
@@ -435,7 +442,7 @@ public class MinigameReadyUI : MonoBehaviour
             float canvasScale = canvas != null ? canvas.scaleFactor : 1f;
             screen.x += screenOffset.x * canvasScale;
             screen.y += screenOffset.y * canvasScale;
-            screen = ClampToScreen(screen, screenEdgeMargin * canvasScale);
+            screen = ClampToScreen(screen, screenEdgeMargin * (canvasScale * (panel.uiScale > 0f ? panel.uiScale : 1f)));
 
             Vector2 local;
             if (parent != null && RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screen, uiCamera, out local))
@@ -481,7 +488,8 @@ public class MinigameReadyUI : MonoBehaviour
         if (panels.Length >= 2 && panels[0] != null && panels[1] != null && panels[0].content != null && panels[1].content != null)
         {
             float spacing = Mathf.Abs(panels[1].baseContentX - panels[0].baseContentX);
-            if (spacing > 0.01f) return spacing;
+            float uiScale = panels[0].uiScale > 0f ? panels[0].uiScale : 1f; // 大きくした分だけ間隔も広げる
+            if (spacing > 0.01f) return spacing * uiScale;
         }
         return 200f;
     }

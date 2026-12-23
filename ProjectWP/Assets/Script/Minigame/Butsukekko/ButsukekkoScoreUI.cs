@@ -113,8 +113,7 @@ public class ButsukekkoScoreUI : MonoBehaviour
         float toCanvas = Screen.width > 0 ? (halfWidth * 2f) / Screen.width : 1f;
         float leftInset = Mathf.Max(0f, safe.xMin) * toCanvas;
         float rightInset = Mathf.Max(0f, Screen.width - safe.xMax) * toCanvas;
-        float minX = -halfWidth + leftInset + PanelHalfWidth + EdgeGap;
-        float maxX = halfWidth - rightInset - PanelHalfWidth - EdgeGap;
+        float[] placedX = new float[panels.Length];
 
         for (int i = 0; i < panels.Length && i < touchPanelX.Length; i++)
         {
@@ -122,7 +121,20 @@ public class ButsukekkoScoreUI : MonoBehaviour
             RectTransform rect = (RectTransform)panels[i].transform;
             rect.anchorMin = new Vector2(0.5f, 1f);
             rect.anchorMax = new Vector2(0.5f, 1f);
+
+            // DeviceUiScale で大きくなった分も含めた幅で、画面の端からはみ出さないようにする
+            float panelHalf = PanelHalfWidth * Mathf.Abs(rect.localScale.x);
+            float minX = -halfWidth + leftInset + panelHalf + EdgeGap;
+            float maxX = halfWidth - rightInset - panelHalf - EdgeGap;
             float x = minX <= maxX ? Mathf.Clamp(touchPanelX[i], minX, maxX) : touchPanelX[i];
+
+            // 内側のパネル(3P・4P)は、同じ側の外側のパネル(1P・2P)と重ならない所まで真ん中へ寄せる
+            if (i >= 2 && panels[i - 2] != null)
+            {
+                float step = panelHalf * 2f + EdgeGap;
+                x = touchPanelX[i] < 0f ? Mathf.Max(x, placedX[i - 2] + step) : Mathf.Min(x, placedX[i - 2] - step);
+            }
+            placedX[i] = x;
             rect.anchoredPosition = new Vector2(x, touchTopY);
         }
     }
