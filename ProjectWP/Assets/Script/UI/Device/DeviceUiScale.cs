@@ -2,7 +2,11 @@
 
 /// <summary>
 /// 端末の種類(PC/タブレット/スマホ)に応じて、このUIの大きさに切り替える
+///
+/// 大きさを動かす演出(StartScaleAnim など)は Awake で「元の大きさ」を覚えるので、それより先に動くようにしている。
+/// 演出と同じオブジェクトに付けるときは、インスペクターでも演出より上に置くこと
 /// </summary>
+[DefaultExecutionOrder(-1000)]
 public class DeviceUiScale : MonoBehaviour
 {
     [Header("端末ごとの倍率(1で元の大きさ)")]

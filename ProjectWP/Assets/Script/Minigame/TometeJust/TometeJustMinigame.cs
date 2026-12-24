@@ -56,6 +56,9 @@ public class TometeJustMinigame : MinigameBase
 
     public override MinigameType Type => MinigameType.TometeJust;
 
+    // 1位の喜びアニメーションは、フィニッシュの直後ではなく、最後に合計の誤差を見せてから再生する
+    protected override bool CelebrateWinnerAfterGameEnd => true;
+
 
     // イントロ演出(最初の1回だけ)
     // 1ラウンド目の目標はここで決め、イントロのカメラがテレビに着いたタイミングでテレビに出す
