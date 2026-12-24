@@ -622,7 +622,7 @@ public class CameraCenterIntro : MonoBehaviour
     {
         foreach (PlayerSlot slot in FindObjectsByType<PlayerSlot>(FindObjectsSortMode.None))
         {
-            if (slot.IsSpawned && slot.IsOwner) return slot.SlotIndex;
+            if (slot.IsMine) return slot.SlotIndex;
         }
         return -1;
     }

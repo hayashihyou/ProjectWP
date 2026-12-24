@@ -42,6 +42,9 @@ public class PlayerSpawnPoints : MonoBehaviour
 
         foreach (PlayerSlot player in FindObjectsByType<PlayerSlot>(FindObjectsSortMode.None))
         {
+            // 消されたばかりのキャラクター(待機所に戻ったときの CPU)はまだ見つかるが、もう通信できないので飛ばす
+            if (!player.IsSpawned) continue;
+
             int slot = player.SlotIndex;
             if (slot < 0 || slot >= spawnPoints.Length || spawnPoints[slot] == null) continue;
 

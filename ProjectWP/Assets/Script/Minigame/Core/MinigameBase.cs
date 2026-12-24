@@ -730,8 +730,9 @@ public abstract class MinigameBase : NetworkBehaviour
             {
                 ClientId = slot.OwnerClientId,  // そのキャラクターを操作している端末のID
                 SlotIndex = slot.SlotIndex,     // 枠番号(0 = 1P)
-                IsConnected = true
-                // それ以外(値・終えたか・脱落・CPU)は自動で 0 / false になる
+                IsConnected = true,
+                IsCpu = slot.IsCpu              // CPU の強さは CpuSlotSettings.GetLevel(枠番号) で読める
+                // それ以外(値・終えたか・脱落)は自動で 0 / false になる
             });
         }
     }

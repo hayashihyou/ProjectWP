@@ -13,7 +13,7 @@ public struct MinigamePlayerState : INetworkSerializable, IEquatable<MinigamePla
     public bool IsFinished;    // このラウンドが終了か
     public bool IsEliminated;  // 脱落したか
     public bool IsConnected;   // 接続中か
-    public bool IsCpu;         // CPUか(将来的に、抜け番に加える可能性があるため)
+    public bool IsCpu;         // CPUか(最初から CPU の枠と、抜けた人から CPU が引き継いだ枠)
     public bool IsReady;       // 準備確認(ReadyCheck)で「準備OK」を押したか
 
     /// <summary>
