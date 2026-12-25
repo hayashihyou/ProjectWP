@@ -656,6 +656,11 @@ namespace AutoRuby
 眠たい|ねむたい|v
 音量|おんりょう
 終了|しゅうりょう
+止める|とめる|v
+方法|ほうほう
+操作|そうさ
+操作方法|そうさほうほう
+決|き|v
 ";
 
         static readonly Dictionary<string, string> words = new Dictionary<string, string>();
