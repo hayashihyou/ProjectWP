@@ -531,7 +531,8 @@ public class ButsukekkoBall : NetworkBehaviour
     {
         if (hitManager == null) { return; }
 
-        if (hitManager.ServerFindHit(transform.position, throwerSlot, out int hitSlot))
+        // ボールの大きさも渡して、ボールの端が体に触れたら当たりにする
+        if (hitManager.ServerFindHit(transform.position, GetBallRadius(), throwerSlot, out int hitSlot))
         {
             ServerHit(hitSlot);
         }

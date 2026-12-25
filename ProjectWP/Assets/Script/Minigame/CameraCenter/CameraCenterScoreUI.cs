@@ -50,6 +50,11 @@ public class CameraCenterScoreUI : MonoBehaviour
     // 演出中の人は、この時刻まで合計点を書き換えない(-1 = 演出中ではない)
     private float[] animatingUntil = new float[0];
 
+    // ===== ほかのスクリプトへの知らせ(音など。この端末の画面の演出に合わせて呼ばれる) =====
+
+    /// <summary>「+N」が出た(1人以上。0点の人しかいないラウンドでは呼ばれない)</summary>
+    public event System.Action PointsShown;
+
     private void Awake()
     {
         int count = panels.Length;
@@ -165,6 +170,7 @@ public class CameraCenterScoreUI : MonoBehaviour
 
         int[] values = new int[pendingPoints.Length];
         Transform[] targets = new Transform[pendingPoints.Length];
+        bool shownAny = false;
         for (int slot = 0; slot < pendingPoints.Length; slot++)
         {
             values[slot] = pendingPoints[slot];
@@ -173,11 +179,17 @@ public class CameraCenterScoreUI : MonoBehaviour
             // 「+N」を出す位置 : 写真に写っているなら頭の上、写真が無ければその人の点数パネルの上
             targets[slot] = PlaceAnchor(slot) ? anchors[slot] : (panels[slot] != null ? panels[slot].transform : null);
 
-            if (values[slot] != 0) { animatingUntil[slot] = Time.time + syncDelaySeconds; }
+            if (values[slot] != 0)
+            {
+                animatingUntil[slot] = Time.time + syncDelaySeconds;
+                shownAny = true;
+            }
         }
 
         gainGroup.SetCharacters(targets);
         gainGroup.PlayAll(values);
+
+        if (shownAny) { PointsShown?.Invoke(); }
     }
 
     // 目印を、写真に写っているその人の頭の上に動かす。写真が出ていない・その人が写真に記録されていなければ false

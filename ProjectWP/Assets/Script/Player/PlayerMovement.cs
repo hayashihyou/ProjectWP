@@ -29,6 +29,10 @@ public class PlayerMovement : MonoBehaviour
     private bool isMovementLocked; // 移動をロックするかどうか
     private float stunEndTime; // 怯み(殴られた)が終わる時刻。それまでは入力を受け付けない
 
+    // CPU が動かすキャラクターか。true の間は入力を読まず、SetCpuMove で渡された向きに動く
+    private bool isCpuControlled;
+    private Vector3 cpuMoveDirection; // CPU が動きたい向き(ワールドの向き。ゼロなら止まる)
+
     private static readonly int RunningHash = Animator.StringToHash("IsRunning"); // アニメーションのSpeedパラメータのハッシュ値
 
 
@@ -51,7 +55,7 @@ public class PlayerMovement : MonoBehaviour
     // Awakeで取ると、有効化前の共有アクションを掴んでしまい入力が読めない。
     private void OnEnable()
     {
-        moveAction = playerInput.actions["Move"];
+        if (!isCpuControlled) moveAction = playerInput.actions["Move"];
 
         // オンラインではキャラクターが別のシーンで作られ、その後シーンをまたいで使われるため、
         // Awakeで掴んだカメラは既に無くなっている。有効になるたびに取り直す。
@@ -76,11 +80,13 @@ public class PlayerMovement : MonoBehaviour
     // 現在の入力を取得する
     private void ReadInput()
     {
-        if(isMovementLocked || IsStunned)
+        if(isMovementLocked || IsStunned || IsBlockedByMinigamePhase)
         {
             moveInput = Vector2.zero;
             return;
         }
+
+        if (isCpuControlled) return; // CPU の向きは GetMoveDirection で使う
 
         moveInput = moveAction.ReadValue<Vector2>();
 
@@ -92,10 +98,35 @@ public class PlayerMovement : MonoBehaviour
         }
     }
 
+    /// <summary>CPU が動かすキャラクターにする(PlayerOwnerControl が、有効にする前に呼ぶ)</summary>
+    public void SetCpuControlled(bool isCpu)
+    {
+        isCpuControlled = isCpu;
+        cpuMoveDirection = Vector3.zero;
+    }
+
+    /// <summary>
+    /// CPU の動く向きを決める(ホストだけ。ワールドの向きで渡す。Vector3.zero で止まる)。次に呼ぶまで同じ向きに動き続ける。
+    /// 速さ・重力・当たり判定・怯み・動けないフェーズの決まりは、人間とまったく同じ
+    /// </summary>
+    public void SetCpuMove(Vector3 worldDirection)
+    {
+        worldDirection.y = 0f;
+        cpuMoveDirection = worldDirection;
+    }
+
     public void SetMovementLocked(bool locked)
     {
         isMovementLocked = locked;
     }
+
+    /// <summary>
+    /// ミニゲームの進行の都合で動けないか。
+    /// ミニゲーム中は、プレイ中(Playing)以外は動かせない
+    /// (シーンが明るくなるのを待つ間・イントロ・ラウンド表示・準備確認・カウントダウン・終わった後の演出で、動き回れないように)。
+    /// ミニゲームの外(ロビーなど)では、これまでどおり動ける
+    /// </summary>
+    public static bool IsBlockedByMinigamePhase => MinigameInfo.IsActive && MinigameInfo.Phase != MinigamePhase.Playing;
 
     /// <summary>怯んでいる(殴られた直後で操作できない)か</summary>
     public bool IsStunned => Time.time < stunEndTime;
@@ -166,6 +197,11 @@ public class PlayerMovement : MonoBehaviour
 
     private Vector3 GetMoveDirection()
     {
+        if (isCpuControlled)
+        {
+            return isMovementLocked || IsStunned || IsBlockedByMinigamePhase ? Vector3.zero : cpuMoveDirection;
+        }
+
         // シーンが変わってカメラが消えていたら、今のシーンのカメラを取り直す(「もう一度」で同じシーンを読み直したときなど)
         if (mainCameraTransform == null && Camera.main != null)
         {

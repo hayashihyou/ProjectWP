@@ -14981,7 +14981,9 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   pickupRadius: 0.8
   pickupCooldown: 0.5
-  releaseDelay: 0.9
+  throwerPickupCooldown: 0.5
+  releaseDelay: 0.17
+  releaseFloorMargin: 0.05
   throwForwardSpeed: 12
   throwUpSpeed: 2
   bodyHeight: 1.4

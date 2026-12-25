@@ -118,11 +118,21 @@ public class CameraCenterCameraman : MonoBehaviour
     [Tooltip("シャッターを切った反動で、カメラが跳ね上がる角度(度)")]
     [SerializeField] private float recoilAngle = 10f;
 
+    [Header("着地")]
+    [Tooltip("台に飛び乗ったときに足元に出す土煙(Tools/Camera Center Effects/Generate で作る)")]
+    [SerializeField] private ParticleSystem landingDust;
+
     // この端末の時計が、サーバーの時計とこれ以上ずれたら合わせ直す(秒)
     private const float ResyncThreshold = 0.15f;
 
+    // 構えたまま待つとき、台に乗ってからカメラを顔の前に上げ終わるまでの秒数
+    private const float SteadyRaiseSeconds = 0.35f;
+
     // 光の絵を、フラッシュの位置から画面の手前へ出す距離(m)
     private const float FlashForward = 1.5f;
+
+    // 着地からこれ以上たってから気づいたとき(途中参加など)は、土煙を出さない(秒)
+    private const float LandingDustLateLimit = 0.2f;
 
     private static readonly int MoveParameter = Animator.StringToHash("Move");
     private static readonly int MoveSpeedParameter = Animator.StringToHash("MoveSpeed");
@@ -133,6 +143,7 @@ public class CameraCenterCameraman : MonoBehaviour
 
     private bool isShown;           // 画面に出ているか(道順の始まりで待っている間も含む)
     private bool isPlaying;         // 入場〜撮影の動きをしている最中か
+    private bool isSteady;          // 台の上で、構えたまま待つか(false = 調整の表のとおりに動く)
     private float elapsed;          // 動き始めてからの秒数
     private float totalSeconds;     // 動き始めてから時間切れ(撮影)までの秒数
     private int standIndex;
@@ -225,9 +236,11 @@ public class CameraCenterCameraman : MonoBehaviour
 
     /// <summary>
     /// 入場から撮影の構えまでを始める。seconds = 始まってから撮影(時間切れ)までの秒数。
+    /// steady = true にすると、台に乗ったらすぐに構えて、撮影までそのまま待つ(開始前演出で使う)。
     /// </summary>
-    public void Play(int stand, float seconds)
+    public void Play(int stand, float seconds, bool steady = false)
     {
+        isSteady = steady;
         Prepare(stand);
         if (!isShown) return;
 
@@ -250,6 +263,14 @@ public class CameraCenterCameraman : MonoBehaviour
     public void PlayFlash()
     {
         if (isPlaying) flashElapsed = 0f;
+    }
+
+    // 足元に土煙を出す(土煙はカメラマンの子なので、今の足元から出る)
+    private void PlayLandingDust()
+    {
+        if (landingDust == null) return;
+        landingDust.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        landingDust.Play(true);
     }
 
     private void Update()
@@ -282,7 +303,15 @@ public class CameraCenterCameraman : MonoBehaviour
     // 今の秒数から、立つ位置と姿勢を決める
     private void UpdateMotion()
     {
+        bool wasOnStand = isOnStand;
         isOnStand = elapsed >= arrivalSeconds;
+
+        // 着地した瞬間に土煙を出す(途中から参加して、着地をとっくに過ぎていたときは出さない)
+        if (isPlaying && !wasOnStand && isOnStand && elapsed - arrivalSeconds < LandingDustLateLimit)
+        {
+            PlayLandingDust();
+        }
+
         if (isOnStand)
         {
             UpdateAdjust();
@@ -323,11 +352,23 @@ public class CameraCenterCameraman : MonoBehaviour
     private void UpdateAdjust()
     {
         float progress = Mathf.Clamp01((elapsed - arrivalSeconds) / (totalSeconds - arrivalSeconds));
-        currentPose = EvaluatePose(progress);
+        currentPose = isSteady ? GetSteadyPose() : EvaluatePose(progress);
 
         // 体はずっとステージの中心に向けておく(どの方向を撮るのかが、プレイヤーに分かるように)
         transform.SetPositionAndRotation(routePoints[routePoints.Count - 1], GetStandRotation());
         SetMoveAnimation(0f);
+    }
+
+    // 構えたまま待つときの姿勢 : カメラを下ろしたところから、表の最後の姿勢(撮影の構え)へ上げて止まる
+    private AdjustPose GetSteadyPose()
+    {
+        AdjustPose pose = EvaluatePose(1f);
+        float t = Mathf.SmoothStep(0f, 1f, (elapsed - arrivalSeconds) / SteadyRaiseSeconds);
+        pose.lean *= t;
+        pose.raise *= t;
+        pose.cameraPitch *= t;
+        pose.zoom *= t;
+        return pose;
     }
 
     // 姿勢の表から、今の進み具合(0〜1)の姿勢を求める

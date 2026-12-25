@@ -61,8 +61,12 @@ public class ServerListUI : MonoBehaviour
     // 更新ボタンを続けて押せない秒数。Lobby への問い合わせが多すぎると断られる(429)ため
     private const float RefreshCooldownSeconds = 2f;
 
-    // Lobby上でのサーバー名。この名前で「どのサーバーか」を判定する。
+    // Lobby上でのサーバー名。この名前で「どのサーバーか」を判定する(画面には出さない)。
+    // ※変えると、変える前の版で遊んでいる人と部屋が見えなくなるので、表示を直すときは DisplayNames の方を変える
     private static readonly string[] ServerNames = { "Server 1", "Server 2", "Server 3" };
+
+    // 画面に出すサーバー名。並びは ServerNames と同じ
+    private static readonly string[] DisplayNames = { "サーバー 1", "サーバー 2", "サーバー 3" };
 
     // Lobbyのデータに、Relayの参加コードを保存するときのキー名
     private const string RelayJoinCodeKey = "relayJoinCode";
@@ -349,7 +353,7 @@ public class ServerListUI : MonoBehaviour
             {
                 // 遊び始めている部屋は、人数の後ろに「ゲームプレイ中」と出す(押しても入れない)
                 string playing = lobby != null && NetworkBootstrap.IsLobbyPlaying(lobby) ? "   ゲームプレイ中" : "";
-                serverRowLabels[i].text = $"{ServerNames[i]}   {playerCount} / {maxPlayers}{playing}";
+                serverRowLabels[i].text = $"{DisplayNames[i]}   {playerCount} / {maxPlayers}{playing}";
             }
         }
 
@@ -379,7 +383,7 @@ public class ServerListUI : MonoBehaviour
 
             if (target != null)
             {
-                await JoinServerAsync(target.Id, ServerNames[index]);
+                await JoinServerAsync(target.Id, DisplayNames[index]);
             }
             else
             {
@@ -428,7 +432,7 @@ public class ServerListUI : MonoBehaviour
 
     private async Task HostServerAsync(int index)
     {
-        NetworkBootstrap.Instance.SetStatus($"{ServerNames[index]} を{{起動|きどう}}しています...");
+        NetworkBootstrap.Instance.SetStatus($"{DisplayNames[index]} を{{起動|きどう}}しています...");
 
         // まずRelayの部屋だけ確保する(この時点ではまだホストとして起動しない)
         string joinCode = await NetworkBootstrap.Instance.PrepareRelayHostAsync();
@@ -485,7 +489,7 @@ public class ServerListUI : MonoBehaviour
         if (winner.Id != lobby.Id)
         {
             await LobbyService.Instance.DeleteLobbyAsync(lobby.Id);
-            await JoinServerAsync(winner.Id, ServerNames[index]);
+            await JoinServerAsync(winner.Id, DisplayNames[index]);
             return;
         }
 
@@ -499,9 +503,9 @@ public class ServerListUI : MonoBehaviour
 
     // ============================== 参加側 ==============================
 
-    private async Task JoinServerAsync(string lobbyId, string serverName)
+    private async Task JoinServerAsync(string lobbyId, string displayName)
     {
-        NetworkBootstrap.Instance.SetStatus($"{serverName} に{{参加|さんか}}しています...");
+        NetworkBootstrap.Instance.SetStatus($"{displayName} に{{参加|さんか}}しています...");
 
         // Lobbyに参加する(これで「参加人数」に自分がカウントされるようになる)
         Lobby lobby = await LobbyService.Instance.JoinLobbyByIdAsync(lobbyId);

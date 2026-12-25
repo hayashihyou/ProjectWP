@@ -49,6 +49,7 @@ public class MinigameReadyUI : MonoBehaviour
         [NonSerialized] public float baseContentX; // 置いたときの横の位置
         [NonSerialized] public Vector2 rowPosition; // 横並びにしたときの位置(キャラクターが見つからないときに使う)
         [NonSerialized] public PlayerSlot player;  // ついていくキャラクター
+        [NonSerialized] public float uiScale;      // 端末ごとの倍率(DeviceUiScale)。0 = まだ調べていない
     }
 
     [Header("表示")]
@@ -70,6 +71,9 @@ public class MinigameReadyUI : MonoBehaviour
 
     [Tooltip("画面上でさらにずらす量(ピクセル。Canvas の基準の大きさで)")]
     [SerializeField] private Vector2 screenOffset = Vector2.zero;
+
+    [Tooltip("ボタンが画面の外に出ないように、画面の端からこれだけ内側で止める(Canvas の基準の大きさで。ボタンの大きさの半分くらい)。\nキャラクターが画面の外にいても、全員分のボタンがどの端末でも見えるようにする")]
+    [SerializeField] private Vector2 screenEdgeMargin = new Vector2(85f, 60f);
 
     [Tooltip("ついていくカメラ。空なら MainCamera")]
     [SerializeField] private Camera targetCamera;
@@ -291,6 +295,12 @@ public class MinigameReadyUI : MonoBehaviour
 
         if (canvasRoot != null) canvasRoot.SetActive(true);
 
+        // 表示した時点で DeviceUiScale が大きさを決めているので、間隔・画面の端の余白に使う倍率を覚えておく
+        foreach (PlayerPanel panel in panels)
+        {
+            if (panel != null && panel.content != null && panel.uiScale <= 0f) panel.uiScale = Mathf.Abs(panel.content.localScale.x);
+        }
+
         foreach (PlayerPanel panel in panels)
         {
             if (panel == null) continue;
@@ -388,6 +398,9 @@ public class MinigameReadyUI : MonoBehaviour
     }
 
     // それぞれのボタンを、その人のキャラクターの上に置く
+    // それぞれのボタンを、その人のキャラクターの上に置く。
+    // キャラクターが画面の外(カメラの後ろ・位置の同期がまだ届いていないなど)にいても、ボタンは画面の中に残す
+    // (どの端末の画面でも、全員分の「準備中 / OK!」が見えるように)
     private void FollowPlayers()
     {
         Camera cam = targetCamera != null ? targetCamera : Camera.main;
@@ -413,18 +426,43 @@ public class MinigameReadyUI : MonoBehaviour
 
             Vector3 world = panel.player.transform.position + playerWorldOffset;
             Vector3 screen = cam.WorldToScreenPoint(world);
-            if (screen.z < 0f) continue; // カメラの後ろにいるときは動かさない
+
+            // カメラの後ろにいるときは、画面の真ん中の横並びの位置に出す(前の位置のままだと、画面の外に残ることがある)
+            if (screen.z < 0f)
+            {
+                panel.content.anchoredPosition = panel.rowPosition;
+                continue;
+            }
 
             RectTransform parent = panel.content.parent as RectTransform;
             Canvas canvas = panel.content.GetComponentInParent<Canvas>();
             Camera uiCamera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
 
+            // 画面上でずらしてから、画面(ノッチで隠れない範囲)の端で止める
+            float canvasScale = canvas != null ? canvas.scaleFactor : 1f;
+            screen.x += screenOffset.x * canvasScale;
+            screen.y += screenOffset.y * canvasScale;
+            screen = ClampToScreen(screen, screenEdgeMargin * (canvasScale * (panel.uiScale > 0f ? panel.uiScale : 1f)));
+
             Vector2 local;
             if (parent != null && RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screen, uiCamera, out local))
             {
-                panel.content.anchoredPosition = local + screenOffset;
+                panel.content.anchoredPosition = local;
             }
         }
+    }
+
+    // 画面上の位置を、画面(セーフエリア)の端から margin だけ内側に収める
+    private static Vector3 ClampToScreen(Vector3 screen, Vector2 margin)
+    {
+        Rect area = Screen.safeArea;
+        if (area.width <= 0f || area.height <= 0f) area = new Rect(0f, 0f, Screen.width, Screen.height);
+
+        float minX = area.xMin + margin.x, maxX = area.xMax - margin.x;
+        float minY = area.yMin + margin.y, maxY = area.yMax - margin.y;
+        screen.x = minX <= maxX ? Mathf.Clamp(screen.x, minX, maxX) : area.center.x;
+        screen.y = minY <= maxY ? Mathf.Clamp(screen.y, minY, maxY) : area.center.y;
+        return screen;
     }
 
     private void FindPlayers()
@@ -450,7 +488,8 @@ public class MinigameReadyUI : MonoBehaviour
         if (panels.Length >= 2 && panels[0] != null && panels[1] != null && panels[0].content != null && panels[1].content != null)
         {
             float spacing = Mathf.Abs(panels[1].baseContentX - panels[0].baseContentX);
-            if (spacing > 0.01f) return spacing;
+            float uiScale = panels[0].uiScale > 0f ? panels[0].uiScale : 1f; // 大きくした分だけ間隔も広げる
+            if (spacing > 0.01f) return spacing * uiScale;
         }
         return 200f;
     }

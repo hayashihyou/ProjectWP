@@ -50,6 +50,15 @@ public class LocalPlayerMarker : MonoBehaviour
     // 見つけた自分のキャラクター(毎フレーム探さないように覚えておく)
     private PlayerSlot localSlot;
 
+    /// <summary>
+    /// 自分のキャラクターの代わりに、この Transform の頭の上に出す(開始前演出で、自分の代わりの人形に付けるときなど)。
+    /// null に戻すと、自分のキャラクターに戻る。シーンが変わるときは使った側が null に戻す
+    /// </summary>
+    public static Transform FollowTargetOverride { get; set; }
+
+    /// <summary>true の間は出さない(演出の都合で一時的に消したいとき)。使った側が false に戻す</summary>
+    public static bool HiddenByPresentation { get; set; }
+
     private void Awake()
     {
         ApplyText();
@@ -95,18 +104,21 @@ public class LocalPlayerMarker : MonoBehaviour
         PlayerSlot slot = FindLocalPlayerSlot();
 
         // 自分のキャラがまだいない・枠が決まっていない・ミニゲームが始まった のときは出さない
-        bool show = slot != null && slot.SlotIndex >= 0 && !hiddenForGame;
+        bool show = slot != null && slot.SlotIndex >= 0 && !hiddenForGame && !HiddenByPresentation;
         label.enabled = show;
         if (!show) return;
 
         Camera mainCamera = Camera.main;
         if (mainCamera == null) return;
 
+        // ついていく相手(ふだんは自分のキャラクター。演出中は代わりの人形のこともある)
+        Transform target = FollowTargetOverride != null ? FollowTargetOverride : slot.transform;
+
         // 頭のてっぺんの位置。
         // 左右・前後は頭の骨に合わせる(待機アニメーションで頭が揺れても、ちゃんと頭の真上に来るように)。
         // 頭の骨が見つからないキャラクターなら、足元の真上を使う。
-        Vector3 headTop = slot.transform.position + Vector3.up * (headTopHeight * slot.transform.lossyScale.y);
-        Transform headBone = FindHeadBone(slot);
+        Vector3 headTop = target.position + Vector3.up * (headTopHeight * target.lossyScale.y);
+        Transform headBone = FindHeadBone(target);
         if (headBone != null)
         {
             headTop.x = headBone.position.x;
@@ -128,11 +140,11 @@ public class LocalPlayerMarker : MonoBehaviour
 
     // この PC で操作しているキャラクターの PlayerSlot を探す(見つからなければ null)。
     // ネットワークの「プレイヤーオブジェクト」はセッション管理用(ClientSessionHandler)で、
-    // キャラクターは別のオブジェクトなので、「自分が持ち主(IsOwner)の PlayerSlot」を探す。
+    // キャラクターは別のオブジェクトなので、「自分が操作している(IsMine)PlayerSlot」を探す。
     // 毎フレーム探すと重いので、一度見つけたら覚えておく(消えたらまた探す)。
     private PlayerSlot FindLocalPlayerSlot()
     {
-        if (localSlot != null && localSlot.IsSpawned && localSlot.IsOwner) return localSlot;
+        if (localSlot != null && localSlot.IsMine) return localSlot;
 
         localSlot = null;
         NetworkManager networkManager = NetworkManager.Singleton;
@@ -140,7 +152,7 @@ public class LocalPlayerMarker : MonoBehaviour
 
         foreach (PlayerSlot slot in FindObjectsByType<PlayerSlot>(FindObjectsSortMode.None))
         {
-            if (slot.IsSpawned && slot.IsOwner)
+            if (slot.IsMine)
             {
                 localSlot = slot;
                 break;
@@ -151,16 +163,16 @@ public class LocalPlayerMarker : MonoBehaviour
 
     // 自分のキャラクターの頭の骨を探す(人型のリグなら Animator から取れる)。見つからなければ null。
     // 一度探したキャラクターは覚えておき、毎フレーム探さないようにする。
-    private PlayerSlot headBoneOwner;
+    private Transform headBoneOwner;
     private Transform headBone;
 
-    private Transform FindHeadBone(PlayerSlot slot)
+    private Transform FindHeadBone(Transform target)
     {
-        if (headBoneOwner == slot) return headBone;
+        if (headBoneOwner == target) return headBone;
 
-        headBoneOwner = slot;
+        headBoneOwner = target;
         headBone = null;
-        Animator animator = slot.GetComponentInChildren<Animator>();
+        Animator animator = target.GetComponentInChildren<Animator>();
         if (animator != null && animator.isHuman)
         {
             headBone = animator.GetBoneTransform(HumanBodyBones.Head);

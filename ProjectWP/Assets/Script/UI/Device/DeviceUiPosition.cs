@@ -4,6 +4,7 @@
 /// <summary>
 /// 端末の種類(PC/タブレット/スマホ)に応じて、このUIの位置を切り替える
 /// </summary>
+[DefaultExecutionOrder(-1000)]
 [RequireComponent(typeof(RectTransform))]
 public class DeviceUiPosition : MonoBehaviour
 {

@@ -11,6 +11,7 @@ using Unity.Netcode;
 /// 全員のキャラクターが動いてしまう。そこで、
 ///   - 自分のキャラクター(IsOwner) → 入力と移動を有効にする
 ///   - 他人のキャラクター           → 入力と移動を無効にする(位置はNetworkTransformで届く)
+///   - CPU のキャラクター           → 持ち主のホストの PC で、入力(PlayerInput)なしの移動だけを有効にする
 /// と切り分ける。位置の同期は「所有者主導」(NetworkTransformのAuthorityMode=Owner)で、
 /// 操作した本人のPCで動かした結果をそのまま他の人に送る方式。
 ///
@@ -55,12 +56,19 @@ public class PlayerOwnerControl : NetworkBehaviour
     // このPCのこのキャラクターを、このPCの入力で操作してよいか
     private bool isLocallyControlled;
 
+    // CPU かどうかを調べるため
+    private PlayerSlot playerSlot;
+
+    // このPCが動かす CPU のキャラクターか(CPU の持ち主はホスト)
+    private bool IsCpuControlledHere => IsSpawned && IsOwner && playerSlot != null && playerSlot.IsCpu;
+
     // 直近に操作の有効/無効を判定したときのシーン名。
     // シーンが切り替わったことを、イベントだけに頼らずUpdateでも検知するために覚えておく。
     private string lastEvaluatedSceneName;
 
     private void Awake()
     {
+        playerSlot = GetComponent<PlayerSlot>();
         playerInput = GetComponent<PlayerInput>();
         playerMovement = GetComponent<PlayerMovement>();
         characterController = GetComponent<CharacterController>();
@@ -107,7 +115,8 @@ public class PlayerOwnerControl : NetworkBehaviour
     {
         // シーンに最初から置かれているキャラクター(Test_Playerの試験用など)は所有者がサーバーになるが、
         // 誰かが操作するものではないので、操作対象にはしない。接続して生成されたキャラクターだけが対象。
-        isLocallyControlled = IsOwner && !NetworkObject.InScenePlaced;
+        // CPU は持ち主がホストになるが、ホストの入力で動いてはいけないので、これも対象にしない。
+        isLocallyControlled = IsOwner && !NetworkObject.InScenePlaced && !IsCpuControlledHere;
 
         isRunning.OnValueChanged += OnRunningChanged;
         SceneManager.activeSceneChanged += OnActiveSceneChanged;
@@ -163,15 +172,20 @@ public class PlayerOwnerControl : NetworkBehaviour
     {
         string sceneName = SceneManager.GetActiveScene().name;
         lastEvaluatedSceneName = sceneName;
-        bool movementAllowed = isLocallyControlled && !IsMovementDisabledInScene(sceneName);
+        bool isCpu = IsCpuControlledHere;
+        bool movementAllowed = (isLocallyControlled || isCpu) && !IsMovementDisabledInScene(sceneName);
 
         if (movementAllowed)
         {
             // 順番が大事: PlayerMovementは有効になる時にPlayerInputの入力設定を取りに行くので、
             // 先にPlayerInput(と移動の土台のCharacterController)を有効にする。
             if (characterController != null) characterController.enabled = true;
-            if (playerInput != null) playerInput.enabled = true;
-            if (playerMovement != null) playerMovement.enabled = true;
+            if (playerInput != null) playerInput.enabled = !isCpu;
+            if (playerMovement != null)
+            {
+                playerMovement.SetCpuControlled(isCpu);
+                playerMovement.enabled = true;
+            }
 
             // 自分の体の当たり判定は CharacterController が担当するので、予備の当たり判定は切る
             SetBodyColliderEnabled(false);
@@ -187,7 +201,7 @@ public class PlayerOwnerControl : NetworkBehaviour
             SetBodyColliderEnabled(true);
 
             // 走っている途中で止めた場合に、走りアニメーションが残らないようにする
-            if (isLocallyControlled && animator != null) animator.SetBool(RunningHash, false);
+            if ((isLocallyControlled || isCpu) && animator != null) animator.SetBool(RunningHash, false);
         }
     }
 

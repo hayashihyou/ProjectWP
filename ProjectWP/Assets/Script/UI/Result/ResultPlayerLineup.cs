@@ -49,6 +49,9 @@ public class ResultPlayerLineup : MonoBehaviour
     [Tooltip("台の並びを決めたときの画面の縦横比(横÷縦)。これより縦長の画面では、横に収まるように遠くに並べる")]
     [SerializeField, Min(0.1f)] private float referenceAspect = 16f / 9f;
 
+    [Tooltip("カメラの引き具合(Fit To Camera View がオンのとき)。1 = 台を置いたとおり / 大きいほど遠くに並べて、キャラクターが小さく写る")]
+    [SerializeField, Range(1f, 2f)] private float pullBack = 1.25f;
+
     [Header("順位ごとのアニメーション")]
     [Tooltip("実際の順位(1位, 2位, 3位, 4位 の順)で再生する Animator のステート名。" +
              "台の順番ではなく順位で選ぶので、同着(例: 1位が2人)のときは2人とも1位のアニメーションになる。" +
@@ -143,6 +146,8 @@ public class ResultPlayerLineup : MonoBehaviour
 
         float scale = referenceHalf / cameraHalf;
         if (cam.aspect > 0f && cam.aspect < referenceAspect) scale *= referenceAspect / cam.aspect; // 縦長の画面は横幅で合わせる
+
+        scale *= pullBack; // 引き気味にする
 
         // 台のカメラからの距離(奥行き)の平均を基準にする
         float depth = 0f;
@@ -331,7 +336,11 @@ public class ResultPlayerLineup : MonoBehaviour
         return required != null && required.IsAssignableFrom(targetType);
     }
 
-    private GameObject CreateDisplayModel(GameObject networkPrefab, Transform spot)
+    /// <summary>
+    /// ネットワーク用のキャラクターのプレハブから、見た目だけのモデルを作って spot の子に置く
+    /// (通信・操作のスクリプトを外すので、ネットワークには出ない。カメラの中心に写れ の開始前演出の人形でも使う)
+    /// </summary>
+    public static GameObject CreateDisplayModel(GameObject networkPrefab, Transform spot)
     {
         // 非アクティブの入れ物の下に作ると、Awake/OnEnable が走らない
         GameObject holder = new GameObject("ModelHolder");

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
@@ -86,18 +86,33 @@ public class CameraCenterMinigame : MinigameBase
 
 
     // イントロ演出(最初の1回だけ)
-    // シーンにイントロのカメラ(MinigameIntroCamera)があれば、その長さだけ待つ。なければ Intro Seconds だけ待つ
+    // シーンに開始前演出(CameraCenterIntro)があれば、配役(中心の人・殴る人)をランダムに決めて全員に送り、演出の長さだけ待つ。
+    // なければ Intro Seconds だけ待つ
     protected override async UniTask OnServerIntroAsync(CancellationToken ct)
     {
-        MinigameIntroCamera introCamera = FindFirstObjectByType<MinigameIntroCamera>();
-        if (introCamera == null)
+        CameraCenterIntro intro = FindFirstObjectByType<CameraCenterIntro>();
+        if (intro == null)
         {
             await base.OnServerIntroAsync(ct);
             return;
         }
 
+        List<int> slots = intro.GetActorSlots();
+        int center = slots.Count > 0 ? slots[Random.Range(0, slots.Count)] : 0;
+
+        // 殴る人は中心の人以外から選ぶ(1人しかいなければ殴る人なし = -1)
+        int attacker = -1;
+        if (slots.Count >= 2)
+        {
+            slots.Remove(center);
+            attacker = slots[Random.Range(0, slots.Count)];
+        }
+
+        ServerSendEvent(CameraCenterIntro.CastEventName, attacker, center);
+
         // 全員の画面で少し遅れて動くので、0.5秒の余裕を持たせる
-        await ServerWaitSecondsAsync(introCamera.TotalSeconds + 0.5f, ct);
+        // 全員がスキップを押したら、すぐに次へ進む
+        await ServerWaitIntroSecondsAsync(intro.TotalSeconds + 0.5f, ct);
     }
 
     // ラウンド表示(毎ラウンド、スタートの前)
