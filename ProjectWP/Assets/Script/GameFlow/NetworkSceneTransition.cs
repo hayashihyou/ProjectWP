@@ -292,7 +292,8 @@ public class NetworkSceneTransition : MonoBehaviour
     /// 全員をフェード付きで指定のシーンへ移動させる。ホストだけが呼べる。
     /// 呼び出し側は、待つ必要がなければ .Forget() を付けて呼んでよい。
     /// </summary>
-    public async UniTask LoadSceneForAllAsync(string sceneName)
+    /// <param name="fadeDuration">暗くする・明るくする、それぞれの秒数。0未満なら Inspector の設定を使う</param>
+    public async UniTask LoadSceneForAllAsync(string sceneName, float fadeDuration = -1f)
     {
         if (!networkManager.IsServer)
         {
@@ -307,6 +308,9 @@ public class NetworkSceneTransition : MonoBehaviour
         }
 
         isTransitioning = true;
+
+        float fadeOut = fadeDuration < 0f ? fadeOutDuration : fadeDuration;
+        float fadeIn = fadeDuration < 0f ? fadeInDuration : fadeDuration;
 
         // 待機所から先へ進んだら「遊び始めた」として、新しい人の参加を締め切る。
         // (待機所に戻るときは締め切ったまま。また参加できるようにするのは、待機所の「人数を選び直す」= CpuSetupState)
@@ -328,8 +332,8 @@ public class NetworkSceneTransition : MonoBehaviour
                 waitingFadeOutClients.Add(clientId);
             }
 
-            SendToClients(FadeOutMessage, GetConnectedClientIdsExceptHost(), fadeOutDuration);
-            await loader.FadeOutAsync(fadeOutDuration, ct);
+            SendToClients(FadeOutMessage, GetConnectedClientIdsExceptHost(), fadeOut);
+            await loader.FadeOutAsync(fadeOut, ct);
 
             // 暗くなったので、ローディング表示を出す
             ShowLoading(loader);
@@ -366,7 +370,7 @@ public class NetworkSceneTransition : MonoBehaviour
                 {
                     // 読み込みを始められなかった。暗いまま止まらないよう、全員を明るくして元のシーンに戻す。
                     Debug.LogError($"[NetworkSceneTransition] '{sceneName}' の読み込みを始められなかったため中止しました");
-                    await FadeInEveryoneAsync(loader, ct);
+                    await FadeInEveryoneAsync(loader, fadeIn, ct);
                     return;
                 }
 
@@ -386,7 +390,7 @@ public class NetworkSceneTransition : MonoBehaviour
             }
 
             // ---------- 4. 全員を明るくする ----------
-            await FadeInEveryoneAsync(loader, ct);
+            await FadeInEveryoneAsync(loader, fadeIn, ct);
         }
         finally
         {
@@ -416,7 +420,7 @@ public class NetworkSceneTransition : MonoBehaviour
         return false;
     }
 
-    private async UniTask FadeInEveryoneAsync(SceneLoader loader, CancellationToken ct)
+    private async UniTask FadeInEveryoneAsync(SceneLoader loader, float duration, CancellationToken ct)
     {
         // 全員が明るくし始める時刻(サーバー時刻)を決める。
         // 今すぐではなく、「各自がローディング表示を締めくくる時間」と「メッセージが届くまでの時間」の分だけ先にする。
@@ -425,8 +429,8 @@ public class NetworkSceneTransition : MonoBehaviour
         double fadeInStartTime = networkManager.ServerTime.Time + delay;
 
         // 参加者に「明るくして」を送り、自分(ホスト)も同じ時刻に明るくする
-        SendFadeInToClients(fadeInDuration, fadeInStartTime);
-        await FadeInAtAsync(loader, fadeInDuration, fadeInStartTime, ct);
+        SendFadeInToClients(duration, fadeInStartTime);
+        await FadeInAtAsync(loader, duration, fadeInStartTime, ct);
     }
 
     private void OnFadeOutDoneReceived(ulong senderClientId, FastBufferReader reader)

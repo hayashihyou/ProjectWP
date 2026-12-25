@@ -15,6 +15,9 @@ public class MinigameSelectManager : MonoBehaviour
     [Header("コントローラー、キーボード操作で、最初に選択状態にするボタン")]
     [SerializeField] private Button firstSelectedButton;
 
+    [Header("説明画面(未設定なら、説明を出さずにすぐミニゲームへ移動する)")]
+    [SerializeField] private GameRuleScreen gameRuleScreen;
+
 
     // 画面表示時に最初のボタンを選択状態にする
     private void Start()
@@ -26,6 +29,9 @@ public class MinigameSelectManager : MonoBehaviour
     // 更新処理
     private void Update()
     {
+        // 説明画面を出している間は、後ろの●を選択状態に戻さない
+        if (gameRuleScreen != null && gameRuleScreen.IsOpen) { return; }
+
         RestoreSelectionOnNavigate();
     }
 
@@ -66,9 +72,12 @@ public class MinigameSelectManager : MonoBehaviour
     }
 
 
-    // 選ばれたミニゲームを保存し、指定のシーンへフェード付きで遷移する
+    // 選ばれたミニゲームを保存し、説明画面を出す。説明画面で決定されたらミニゲームへ移動する
     public void StartMinigame(MinigameType type, string sceneName)
     {
+        // 説明画面を出している間に、後ろの●が押されても無視する
+        if (gameRuleScreen != null && gameRuleScreen.IsOpen) { return; }
+
         if(MinigameManager.Instance != null)
         {
             MinigameManager.Instance.SetSelectedMinigame(type);
@@ -77,16 +86,42 @@ public class MinigameSelectManager : MonoBehaviour
         NetworkManager networkManager = NetworkManager.Singleton;
         bool isOnline = networkManager != null && networkManager.IsListening;
 
+        // オンラインで決められるのはホストだけ(参加者が押しても何も起きない)。
+        // ステージ選択に来た直後のフェード中も、まだ受け付けない
+        if (isOnline && NetworkSceneTransition.Instance != null
+            && (!networkManager.IsServer || NetworkSceneTransition.Instance.IsTransitioning))
+        {
+            return;
+        }
+
+        // 説明画面があれば出す。無いミニゲームは、今までどおりすぐ移動する
+        if (gameRuleScreen != null
+            && gameRuleScreen.TryShow(type, () => LoadMinigame(sceneName, gameRuleScreen.HalfFadeSeconds)))
+        {
+            return;
+        }
+
+        LoadMinigame(sceneName);
+    }
+
+
+    // ミニゲームのシーンへフェード付きで移動する(fadeDuration が0未満なら、フェードの秒数は共通の設定のまま)
+    private void LoadMinigame(string sceneName, float fadeDuration = -1f)
+    {
+        NetworkManager networkManager = NetworkManager.Singleton;
+        bool isOnline = networkManager != null && networkManager.IsListening;
+
         if (isOnline && NetworkSceneTransition.Instance != null)
         {
-            // 接続後：ホストが全員をフェード付きで移動させる(参加者が押しても何も起きない)
-            NetworkSceneTransition.Instance.LoadSceneForAllAsync(sceneName).Forget();
+            // 接続後：ホストが全員をフェード付きで移動させる
+            NetworkSceneTransition.Instance.LoadSceneForAllAsync(sceneName, fadeDuration).Forget();
         }
 
         else
         {
             // 接続前：このシーンを単体で再生した時など
-            SceneLoader.Instance.LoadSceneAsync(sceneName, useFade: true).Forget();
+            SceneLoader.Instance.LoadSceneAsync(
+                sceneName, useFade: true, fadeOutDuration: fadeDuration, fadeInDuration: fadeDuration).Forget();
         }
     }
 }
