@@ -35,6 +35,15 @@ public class SelectableGlowIndicator : MonoBehaviour, ISelectHandler, IDeselectH
         if (outline != null) outline.enabled = false;
     }
 
+    // 選択中・ホバー中のまま非表示になると OnDeselect / OnPointerExit が来ないので、ここで忘れておく
+    // (忘れないと、次に表示したときに選ばれていなくても光ってしまう)
+    private void OnDisable()
+    {
+        isSelected = false;
+        isHovering = false;
+        if (outline != null) outline.enabled = false;
+    }
+
     private void Update()
     {
         UpdateGlow();

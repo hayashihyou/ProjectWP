@@ -48,6 +48,20 @@ public class PlayerSlotManager : MonoBehaviour
     private void Awake()
     {
         Instance = this;
+        RegisterExistingPlayers();
+    }
+
+    // ステージセレクトから待機所に戻ってきたとき、もう枠が決まっている人の分を帳簿に書き込む。
+    // (キャラクターと枠の番号はシーンをまたいで残るが、この帳簿は待機所に来るたびに作り直されるため)
+    private void RegisterExistingPlayers()
+    {
+        foreach (PlayerSlot player in FindObjectsByType<PlayerSlot>(FindObjectsSortMode.None))
+        {
+            if (player.IsCpu) continue; // この帳簿に載せるのは人間だけ
+
+            int slot = player.SlotIndex;
+            if (player.IsSpawned && player.IsServer && slot >= 0 && slot < occupiedSlots.Length) occupiedSlots[slot] = true;
+        }
     }
 
     /// <summary>
@@ -78,6 +92,14 @@ public class PlayerSlotManager : MonoBehaviour
     {
         if (slotIndex < 0 || slotIndex >= occupiedSlots.Length) return;
         occupiedSlots[slotIndex] = false;
+    }
+
+    /// <summary>
+    /// その枠に人間のプレイヤーがいるか。サーバーだけが呼ぶ想定(参加者の端末では帳簿が空のまま)。
+    /// </summary>
+    public bool IsOccupied(int slotIndex)
+    {
+        return slotIndex >= 0 && slotIndex < occupiedSlots.Length && occupiedSlots[slotIndex];
     }
 
     /// <summary>

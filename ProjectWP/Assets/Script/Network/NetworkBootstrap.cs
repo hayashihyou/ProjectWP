@@ -352,41 +352,72 @@ public class NetworkBootstrap : MonoBehaviour
     }
 
     /// <summary>
-    /// 遊び始めた/待機所に戻ったことを、Lobbyにも書いて一覧から分かるようにする(ホストだけ)。
-    /// NetworkSceneTransition がシーンを移るときに呼ぶ。
+    /// 参加を締め切った/また募集し始めたことを、Lobbyにも書いて一覧から分かるようにする(ホストだけ)。
+    /// 待機所の「人数確定」「人数を選び直す」(CpuSetupState)と、シーンを移るとき(NetworkSceneTransition)に呼ぶ。
     /// </summary>
-    public async void SetRoomPlaying(bool playing)
+    public void SetRoomPlaying(bool playing)
     {
         if (IsRoomPlaying == playing) return;
         IsRoomPlaying = playing;
 
-        // ホストとしてLobbyを作っていない(ミニゲームのシーンから直接始めた等)なら、Lobbyには書かない
-        if (hostedLobbyId == null) return;
+        WriteRoomStateToLobbyAsync();
+    }
 
-        var options = new Unity.Services.Lobbies.UpdateLobbyOptions
+    // Lobbyに書くのに失敗したとき、もう一度試すまでの秒数と、続けて失敗したら諦める回数
+    private const float RoomStateRetrySeconds = 1.5f;
+    private const int RoomStateMaxFailures = 5;
+
+    private bool isWritingRoomState;
+
+    // 今の IsRoomPlaying を Lobby に書く。書いている間にまた切り替わったら、最後の状態になるまで書き直す。
+    // (同時に2つ送ると、届く順番が入れ替わって、一覧の表示が実際と逆のまま残ることがあるため)
+    private async void WriteRoomStateToLobbyAsync()
+    {
+        if (isWritingRoomState) return;
+        isWritingRoomState = true;
+
+        int failures = 0;
+        bool written = false;
+        bool writtenState = false;
+
+        // ホストとしてLobbyを作っていない(ミニゲームのシーンから直接始めた等)・もう抜けたなら、Lobbyには書かない
+        while (hostedLobbyId != null && (!written || writtenState != IsRoomPlaying))
         {
-            // Public = Lobbyに入っていない人(サーバー一覧を見ている人)にも見える
-            // ※指定したキーだけが書き換わる(参加コードなど、他のデータは消えない)
-            Data = new System.Collections.Generic.Dictionary<string, Unity.Services.Lobbies.Models.DataObject>
+            bool playing = IsRoomPlaying;
+            var options = new Unity.Services.Lobbies.UpdateLobbyOptions
             {
+                // Public = Lobbyに入っていない人(サーバー一覧を見ている人)にも見える
+                // ※指定したキーだけが書き換わる(参加コードなど、他のデータは消えない)
+                Data = new System.Collections.Generic.Dictionary<string, Unity.Services.Lobbies.Models.DataObject>
                 {
-                    RoomStateKey,
-                    new Unity.Services.Lobbies.Models.DataObject(
-                        Unity.Services.Lobbies.Models.DataObject.VisibilityOptions.Public,
-                        playing ? RoomStatePlaying : RoomStateWaiting)
+                    {
+                        RoomStateKey,
+                        new Unity.Services.Lobbies.Models.DataObject(
+                            Unity.Services.Lobbies.Models.DataObject.VisibilityOptions.Public,
+                            playing ? RoomStatePlaying : RoomStateWaiting)
+                    }
                 }
-            }
-        };
+            };
 
-        try
-        {
-            await Unity.Services.Lobbies.LobbyService.Instance.UpdateLobbyAsync(hostedLobbyId, options);
+            try
+            {
+                await Unity.Services.Lobbies.LobbyService.Instance.UpdateLobbyAsync(hostedLobbyId, options);
+                written = true;
+                writtenState = playing;
+                failures = 0;
+            }
+            catch (Exception e)
+            {
+                // 書けなくても、ホストの承認で断るので進行は止めない(ログだけ残す)
+                Debug.LogWarning($"[NetworkBootstrap] Lobbyに部屋の状態を書けませんでした: {e.Message}");
+
+                failures++;
+                if (failures >= RoomStateMaxFailures) break;
+                await Task.Delay(TimeSpan.FromSeconds(RoomStateRetrySeconds));
+            }
         }
-        catch (Exception e)
-        {
-            // 書けなくても、ホストの承認で断るので進行は止めない(ログだけ残す)
-            Debug.LogWarning($"[NetworkBootstrap] Lobbyに部屋の状態を書けませんでした: {e.Message}");
-        }
+
+        isWritingRoomState = false;
     }
 
     /// <summary>

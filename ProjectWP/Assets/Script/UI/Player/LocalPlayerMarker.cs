@@ -140,11 +140,11 @@ public class LocalPlayerMarker : MonoBehaviour
 
     // この PC で操作しているキャラクターの PlayerSlot を探す(見つからなければ null)。
     // ネットワークの「プレイヤーオブジェクト」はセッション管理用(ClientSessionHandler)で、
-    // キャラクターは別のオブジェクトなので、「自分が持ち主(IsOwner)の PlayerSlot」を探す。
+    // キャラクターは別のオブジェクトなので、「自分が操作している(IsMine)PlayerSlot」を探す。
     // 毎フレーム探すと重いので、一度見つけたら覚えておく(消えたらまた探す)。
     private PlayerSlot FindLocalPlayerSlot()
     {
-        if (localSlot != null && localSlot.IsSpawned && localSlot.IsOwner) return localSlot;
+        if (localSlot != null && localSlot.IsMine) return localSlot;
 
         localSlot = null;
         NetworkManager networkManager = NetworkManager.Singleton;
@@ -152,7 +152,7 @@ public class LocalPlayerMarker : MonoBehaviour
 
         foreach (PlayerSlot slot in FindObjectsByType<PlayerSlot>(FindObjectsSortMode.None))
         {
-            if (slot.IsSpawned && slot.IsOwner)
+            if (slot.IsMine)
             {
                 localSlot = slot;
                 break;

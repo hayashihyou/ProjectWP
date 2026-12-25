@@ -41,6 +41,19 @@ public class PlayerSlot : NetworkBehaviour
 
     public int SlotIndex => slotIndex.Value;
 
+    // CPU の強さ。None = 人間が操作するキャラクター。サーバーだけが書き、全員に同期される
+    private readonly NetworkVariable<CpuLevel> cpuLevel = new NetworkVariable<CpuLevel>(CpuLevel.None);
+
+    // SetupAsCpu で渡された枠と強さ。スポーンするまで NetworkVariable には書けないので、ここで預かっておく(サーバーだけが使う)
+    private int pendingCpuSlot = -1;
+    private CpuLevel pendingCpuLevel = CpuLevel.None;
+
+    /// <summary>CPU のキャラクターか。CPU の持ち主(IsOwner)はホストになるので、IsOwner だけでは人間と区別できない</summary>
+    public bool IsCpu => cpuLevel.Value != CpuLevel.None || pendingCpuLevel != CpuLevel.None;
+
+    /// <summary>この端末の人が操作しているキャラクターか(ホストの画面でも、CPU は含まない)</summary>
+    public bool IsMine => IsSpawned && IsOwner && !IsCpu;
+
     public Color SlotColor => SlotIndex >= 0 && SlotIndex < slotColors.Length ? slotColors[SlotIndex] : Color.white;
 
     /// <summary>
@@ -59,14 +72,33 @@ public class PlayerSlot : NetworkBehaviour
         networkTransform = GetComponent<NetworkTransform>();
     }
 
+    /// <summary>
+    /// このキャラクターを CPU にする(サーバーだけ。Spawn する前に呼ぶ)。
+    /// CPU は待機所の枠取りをせず、渡された枠番号をそのまま使う
+    /// </summary>
+    public void SetupAsCpu(int slot, CpuLevel level)
+    {
+        pendingCpuSlot = slot;
+        pendingCpuLevel = level;
+    }
+
     public override void OnNetworkSpawn()
     {
+        if (IsServer && IsCpu)
+        {
+            slotIndex.Value = pendingCpuSlot;
+            cpuLevel.Value = pendingCpuLevel;
+        }
+
+        // 人が抜けた枠に後から入った CPU の強さも、全員の端末で読めるようにする
+        if (IsCpu) CpuSlotSettings.SetLevel(slotIndex.Value, cpuLevel.Value);
+
         // 枠が決まったら(=slotIndexの値が変わったら)色を反映する。
         // これはサーバー・クライアントどちらでも実行する(自分の画面にも
         // 相手の画面にも同じ色が見えるようにするため)。
         slotIndex.OnValueChanged += OnSlotIndexChanged;
 
-        if (IsServer)
+        if (IsServer && !IsCpu)
         {
             ClaimSlotWhenManagerReady();
         }
@@ -82,6 +114,9 @@ public class PlayerSlot : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         slotIndex.OnValueChanged -= OnSlotIndexChanged;
+
+        // CPU は「人が抜けた」わけではないので、音もアナウンスも出さない。待機所の枠も取っていない
+        if (IsCpu) return;
 
         // 誰かが抜けたら退出音と、画面下のアナウンス(どのシーンでも出る)。
         // 自分が切断したときは全員分が一斉に消えるので、どちらも出さない

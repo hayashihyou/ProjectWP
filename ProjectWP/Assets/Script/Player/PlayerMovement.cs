@@ -29,6 +29,10 @@ public class PlayerMovement : MonoBehaviour
     private bool isMovementLocked; // 移動をロックするかどうか
     private float stunEndTime; // 怯み(殴られた)が終わる時刻。それまでは入力を受け付けない
 
+    // CPU が動かすキャラクターか。true の間は入力を読まず、SetCpuMove で渡された向きに動く
+    private bool isCpuControlled;
+    private Vector3 cpuMoveDirection; // CPU が動きたい向き(ワールドの向き。ゼロなら止まる)
+
     private static readonly int RunningHash = Animator.StringToHash("IsRunning"); // アニメーションのSpeedパラメータのハッシュ値
 
 
@@ -51,7 +55,7 @@ public class PlayerMovement : MonoBehaviour
     // Awakeで取ると、有効化前の共有アクションを掴んでしまい入力が読めない。
     private void OnEnable()
     {
-        moveAction = playerInput.actions["Move"];
+        if (!isCpuControlled) moveAction = playerInput.actions["Move"];
 
         // オンラインではキャラクターが別のシーンで作られ、その後シーンをまたいで使われるため、
         // Awakeで掴んだカメラは既に無くなっている。有効になるたびに取り直す。
@@ -82,6 +86,8 @@ public class PlayerMovement : MonoBehaviour
             return;
         }
 
+        if (isCpuControlled) return; // CPU の向きは GetMoveDirection で使う
+
         moveInput = moveAction.ReadValue<Vector2>();
 
         // スマホの画面スティック(MobileTouchControls)。キーボード/ゲームパッドより大きく傾いている方を使う
@@ -90,6 +96,23 @@ public class PlayerMovement : MonoBehaviour
         {
             moveInput = touchMove;
         }
+    }
+
+    /// <summary>CPU が動かすキャラクターにする(PlayerOwnerControl が、有効にする前に呼ぶ)</summary>
+    public void SetCpuControlled(bool isCpu)
+    {
+        isCpuControlled = isCpu;
+        cpuMoveDirection = Vector3.zero;
+    }
+
+    /// <summary>
+    /// CPU の動く向きを決める(ホストだけ。ワールドの向きで渡す。Vector3.zero で止まる)。次に呼ぶまで同じ向きに動き続ける。
+    /// 速さ・重力・当たり判定・怯み・動けないフェーズの決まりは、人間とまったく同じ
+    /// </summary>
+    public void SetCpuMove(Vector3 worldDirection)
+    {
+        worldDirection.y = 0f;
+        cpuMoveDirection = worldDirection;
     }
 
     public void SetMovementLocked(bool locked)
@@ -174,6 +197,11 @@ public class PlayerMovement : MonoBehaviour
 
     private Vector3 GetMoveDirection()
     {
+        if (isCpuControlled)
+        {
+            return isMovementLocked || IsStunned || IsBlockedByMinigamePhase ? Vector3.zero : cpuMoveDirection;
+        }
+
         // シーンが変わってカメラが消えていたら、今のシーンのカメラを取り直す(「もう一度」で同じシーンを読み直したときなど)
         if (mainCameraTransform == null && Camera.main != null)
         {
